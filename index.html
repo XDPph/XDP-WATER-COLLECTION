@@ -434,12 +434,9 @@
             </span>
             <span>Payment History</span>
           </span>
-          <span class="flex items-center gap-2 text-water-700">
-            <span id="paymentHistoryCountBadge" class="font-mono text-[11px] font-bold bg-water-50 px-2 py-0.5 rounded-lg border border-water-200">0</span>
-            <svg class="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
-            </svg>
-          </span>
+          <svg class="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
+          </svg>
         </button>
 
       </main>
@@ -1181,7 +1178,6 @@
             ? data.payments
             : (Array.isArray(data.history) ? data.history : []);
           state.remoteHistory = rawHistory.map((item, idx) => normalizeHistoryRecord(item, idx));
-          updatePaymentHistoryBadge();
 
           const rawList = Array.isArray(data) ? data : (data.rows || data.consumers || []);
           const normalizedList = rawList
@@ -1229,7 +1225,6 @@
 
         state.consumers = getLatestBillsPerAccount(allSheetRows);
         document.getElementById("consumerCountBadge").textContent = `${state.consumers.length} latest bills`;
-        updatePaymentHistoryBadge();
 
         if (state.consumers.length > 0) {
           setConnectionStatus("synced", activeTabLabel);
@@ -1552,7 +1547,6 @@
         }
 
         state.sessionPayments.unshift(record);
-        updatePaymentHistoryBadge();
         populateReceiptModal(record, syncNote);
         document.getElementById("receiptModal").classList.remove("hidden");
       } catch (err) {
@@ -1605,12 +1599,6 @@
         const tsB = Number(b.recordedAt) || parseReadingTimestamp(b.paymentDate) || 0;
         return tsB - tsA;
       });
-    }
-
-    function updatePaymentHistoryBadge() {
-      const badge = document.getElementById("paymentHistoryCountBadge");
-      if (!badge) return;
-      badge.textContent = String(getAllPaymentsLatestFirst().length);
     }
 
     function renderPaymentHistoryList() {

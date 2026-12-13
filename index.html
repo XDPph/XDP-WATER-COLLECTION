@@ -557,31 +557,30 @@
   <script>
     /**
      * ============================================================================
-     * CONFIGURATION: PASTE YOUR GOOGLE APPS SCRIPT WEB APP URL BELOW
+     * GOOGLE SHEETS DATABASE SOURCE & OUTPUT CONFIGURATION
+     * Spreadsheet ID: 17bLDJJhG7no1I-Zse0z590joarOibyT09IPBukhwXmA (gid=1014879568)
      * ============================================================================
      */
+    const SPREADSHEET_ID = "17bLDJJhG7no1I-Zse0z590joarOibyT09IPBukhwXmA";
+    const SHEET_GID = "1014879568";
     const SCRIPT_URL = "YOUR_GOOGLE_APPS_SCRIPT_WEB_APP_URL";
     const ADMIN_PASSCODE = "052140";
 
     // LocalStorage / SessionStorage Keys
-    const STORAGE_KEYS = {
-      CUSTOM_URL: "dalcon_script_url",
-      COLLECTOR: "dalcon_collector_name",
-      SESSION_LOGS: "dalcon_session_payments",
-      AUTH_UNLOCKED: "dalcon_admin_unlocked"
-    };
+    const STORAGE_KEY_COLLECTOR = "dalcon_collector_name";
+    const STORAGE_KEY_AUTH = "dalcon_admin_unlocked";
 
-    // Built-in Demo Accounts (used when SCRIPT_URL is not configured yet)
+    // Fallback Consumer Records
     const DEMO_CONSUMERS = [
       {
         accountCode: "DW-1001",
         consumerName: "Juan Dela Cruz",
         address: "Purok 1, Poblacion",
         billingPeriod: "Dec 2026",
-        billDate: "2026-12-01",
-        currentBill: 250.00,
+        billDate: "2026-12-05",
+        currentBill: 320.00,
         previousArrears: 150.00,
-        totalDue: 400.00,
+        totalDue: 470.00,
         status: "PARTIAL"
       },
       {
@@ -589,10 +588,10 @@
         consumerName: "Maria Clara Santos",
         address: "Purok 2, Riverside",
         billingPeriod: "Dec 2026",
-        billDate: "2026-12-01",
-        currentBill: 320.50,
+        billDate: "2026-12-05",
+        currentBill: 250.00,
         previousArrears: 0.00,
-        totalDue: 320.50,
+        totalDue: 250.00,
         status: "UNPAID"
       },
       {
@@ -600,19 +599,19 @@
         consumerName: "Pedro Penduko",
         address: "Purok 3, San Isidro",
         billingPeriod: "Dec 2026",
-        billDate: "2026-12-01",
-        currentBill: 180.00,
-        previousArrears: 360.00,
-        totalDue: 540.00,
+        billDate: "2026-12-05",
+        currentBill: 485.50,
+        previousArrears: 310.00,
+        totalDue: 795.50,
         status: "UNPAID"
       },
       {
         accountCode: "DW-1004",
-        consumerName: "Elena Reyes",
-        address: "Purok 4, Mabini",
+        consumerName: "Elena Reyes-Gomez",
+        address: "Purok 4, Maharlika",
         billingPeriod: "Dec 2026",
-        billDate: "2026-12-01",
-        currentBill: 210.00,
+        billDate: "2026-12-05",
+        currentBill: 180.00,
         previousArrears: 0.00,
         totalDue: 0.00,
         status: "PAID"
@@ -623,190 +622,247 @@
     let consumers = [];
     let selectedConsumer = null;
     let sessionPayments = [];
-    let isDemoMode = true;
+    let isDemoMode = false;
+    let isSubmitting = false;
 
-    // Resolve Active Google Apps Script Web App URL
-    function getActiveScriptUrl() {
-      const savedUrl = (localStorage.getItem(STORAGE_KEYS.CUSTOM_URL) || "").trim();
-      if (savedUrl && savedUrl.startsWith("http")) {
-        return savedUrl;
-      }
-      if (SCRIPT_URL && SCRIPT_URL !== "YOUR_GOOGLE_APPS_SCRIPT_WEB_APP_URL" && SCRIPT_URL.startsWith("http")) {
-        return SCRIPT_URL.trim();
-      }
-      return "";
-    }
-
-    // Format Currency in Philippine Peso
-    function formatPeso(value) {
-      const num = Number(value) || 0;
+    // Currency Formatter
+    function formatPeso(amount) {
+      const num = Number(amount) || 0;
       return "₱" + num.toLocaleString("en-PH", {
         minimumFractionDigits: 2,
         maximumFractionDigits: 2
       });
     }
 
-    // Update Header Connection Indicator
+    // Active Apps Script URL Helper
+    function getActiveScriptUrl() {
+      const url = (SCRIPT_URL || "").trim();
+      if (!url || url === "YOUR_GOOGLE_APPS_SCRIPT_WEB_APP_URL" || !url.startsWith("http")) {
+        return "";
+      }
+      return url;
+    }
+
+    // Connection Status Badge Helper
     function setConnectionStatus(state, label) {
       const dot = document.getElementById("statusDot");
       const text = document.getElementById("statusText");
       if (!dot || !text) return;
 
-      text.textContent = label;
-      dot.className = "w-2.5 h-2.5 rounded-full ";
-      if (state === "synced") {
+      dot.className = "w-2.5 h-2.5 rounded-full";
+      if (state === "loading") {
+        dot.classList.add("bg-amber-400", "animate-pulse");
+      } else if (state === "synced") {
         dot.classList.add("bg-emerald-400");
-      } else if (state === "demo") {
-        dot.classList.add("bg-sky-300");
       } else if (state === "error") {
         dot.classList.add("bg-rose-400");
       } else {
-        dot.classList.add("bg-amber-400", "animate-pulse");
+        dot.classList.add("bg-sky-300");
+      }
+      text.textContent = label;
+    }
+
+    // Admin Login & Lock Controls
+    function checkAuthState() {
+      const isUnlocked =
+        localStorage.getItem(STORAGE_KEY_AUTH) === "true" ||
+        sessionStorage.getItem(STORAGE_KEY_AUTH) === "true";
+
+      if (isUnlocked) {
+        unlockTerminalUI();
+      } else {
+        lockTerminalUI();
       }
     }
 
-    // Initialize Application on Load
-    window.addEventListener("DOMContentLoaded", () => {
-      // Check existing admin auth session
-      const isUnlocked =
-        localStorage.getItem(STORAGE_KEYS.AUTH_UNLOCKED) === "true" ||
-        sessionStorage.getItem(STORAGE_KEYS.AUTH_UNLOCKED) === "true";
-
-      if (isUnlocked) {
-        unlockTerminalView(false);
-      } else {
-        setTimeout(() => {
-          const passInput = document.getElementById("adminPasscodeInput");
-          if (passInput) passInput.focus();
-        }, 100);
-      }
-
-      // Default Payment Date to Today (Local YYYY-MM-DD)
-      const now = new Date();
-      const localDate = new Date(now.getTime() - now.getTimezoneOffset() * 60000)
-        .toISOString()
-        .split("T")[0];
-      const dateInput = document.getElementById("paymentDateInput");
-      if (dateInput) dateInput.value = localDate;
-
-      // Restore Saved Collector Name
-      const savedCollector = localStorage.getItem(STORAGE_KEYS.COLLECTOR) || "Cashier 01";
-      const collectorLabel = document.getElementById("activeCollectorLabel");
-      const collectorInput = document.getElementById("collectorInput");
-      if (collectorLabel) collectorLabel.textContent = savedCollector;
-      if (collectorInput) collectorInput.value = savedCollector;
-
-      // Close consumer dropdown when clicking outside
-      document.addEventListener("click", (e) => {
-        const searchEl = document.getElementById("consumerSearch");
-        const dropdownEl = document.getElementById("consumerDropdown");
-        if (searchEl && dropdownEl && !searchEl.contains(e.target) && !dropdownEl.contains(e.target)) {
-          dropdownEl.classList.add("hidden");
-        }
-      });
-
-      // Load Consumer Accounts
+    function unlockTerminalUI() {
+      document.getElementById("adminLoginScreen").classList.add("hidden");
+      const appContainer = document.getElementById("terminalAppContainer");
+      appContainer.classList.remove("hidden");
+      appContainer.classList.add("flex");
       loadConsumers();
-    });
+    }
 
-    // Admin Login Gate Functions
-    function togglePasscodeVisibility() {
-      const input = document.getElementById("adminPasscodeInput");
-      const eyeShow = document.getElementById("eyeIconShow");
-      const eyeHide = document.getElementById("eyeIconHide");
-      if (input.type === "password") {
-        input.type = "text";
-        eyeShow.classList.add("hidden");
-        eyeHide.classList.remove("hidden");
-      } else {
-        input.type = "password";
-        eyeShow.classList.remove("hidden");
-        eyeHide.classList.add("hidden");
+    function lockTerminalUI() {
+      const appContainer = document.getElementById("terminalAppContainer");
+      appContainer.classList.add("hidden");
+      appContainer.classList.remove("flex");
+      document.getElementById("adminLoginScreen").classList.remove("hidden");
+      const passInput = document.getElementById("adminPasscodeInput");
+      if (passInput) {
+        passInput.value = "";
+        passInput.focus();
       }
     }
 
     function handleAdminLogin(event) {
       event.preventDefault();
-      const input = document.getElementById("adminPasscodeInput");
+      const passInput = document.getElementById("adminPasscodeInput");
       const errorMsg = document.getElementById("loginErrorMsg");
-      const formCard = document.getElementById("adminLoginForm");
       const remember = document.getElementById("rememberSessionCheckbox").checked;
+      const entered = (passInput.value || "").trim();
 
-      if (input.value.trim() === ADMIN_PASSCODE) {
+      if (entered === ADMIN_PASSCODE) {
         errorMsg.classList.add("hidden");
-        input.value = "";
         if (remember) {
-          localStorage.setItem(STORAGE_KEYS.AUTH_UNLOCKED, "true");
+          localStorage.setItem(STORAGE_KEY_AUTH, "true");
         } else {
-          sessionStorage.setItem(STORAGE_KEYS.AUTH_UNLOCKED, "true");
+          sessionStorage.setItem(STORAGE_KEY_AUTH, "true");
         }
-        unlockTerminalView(true);
+        unlockTerminalUI();
       } else {
         errorMsg.classList.remove("hidden");
-        formCard.classList.remove("animate-shake");
-        void formCard.offsetWidth;
-        formCard.classList.add("animate-shake");
-        input.value = "";
-        input.focus();
-      }
-    }
-
-    function unlockTerminalView(notify) {
-      document.getElementById("adminLoginScreen").classList.add("hidden");
-      const appContainer = document.getElementById("terminalAppContainer");
-      appContainer.classList.remove("hidden");
-      appContainer.classList.add("flex");
-      if (notify) {
-        showToast("Admin access verified. Terminal unlocked.", "info");
+        passInput.classList.remove("animate-shake");
+        void passInput.offsetWidth;
+        passInput.classList.add("animate-shake");
+        passInput.value = "";
+        passInput.focus();
       }
     }
 
     function lockTerminal() {
-      localStorage.removeItem(STORAGE_KEYS.AUTH_UNLOCKED);
-      sessionStorage.removeItem(STORAGE_KEYS.AUTH_UNLOCKED);
-      const appContainer = document.getElementById("terminalAppContainer");
-      appContainer.classList.add("hidden");
-      appContainer.classList.remove("flex");
-      document.getElementById("adminLoginScreen").classList.remove("hidden");
-      document.getElementById("loginErrorMsg").classList.add("hidden");
-      const passInput = document.getElementById("adminPasscodeInput");
-      passInput.value = "";
-      passInput.type = "password";
-      document.getElementById("eyeIconShow").classList.remove("hidden");
-      document.getElementById("eyeIconHide").classList.add("hidden");
-      setTimeout(() => passInput.focus(), 100);
+      localStorage.removeItem(STORAGE_KEY_AUTH);
+      sessionStorage.removeItem(STORAGE_KEY_AUTH);
+      lockTerminalUI();
     }
 
-    // Settings Drawer Controls
+    function togglePasscodeVisibility() {
+      const passInput = document.getElementById("adminPasscodeInput");
+      const showIcon = document.getElementById("eyeIconShow");
+      const hideIcon = document.getElementById("eyeIconHide");
+      if (passInput.type === "password") {
+        passInput.type = "text";
+        showIcon.classList.add("hidden");
+        hideIcon.classList.remove("hidden");
+      } else {
+        passInput.type = "password";
+        showIcon.classList.remove("hidden");
+        hideIcon.classList.add("hidden");
+      }
+    }
+
+    // Settings Panel Controls
     function toggleSettingsPanel() {
       const panel = document.getElementById("settingsPanel");
       panel.classList.toggle("hidden");
     }
 
     function saveSettings() {
-      const collector = document.getElementById("collectorInput").value.trim() || "Cashier 01";
-
-      localStorage.setItem(STORAGE_KEYS.COLLECTOR, collector);
-
-      document.getElementById("activeCollectorLabel").textContent = collector;
-      toggleSettingsPanel();
-      showToast("Cashier settings saved.", "info");
+      const collectorVal = (document.getElementById("collectorInput").value || "").trim() || "Cashier 01";
+      localStorage.setItem(STORAGE_KEY_COLLECTOR, collectorVal);
+      document.getElementById("activeCollectorLabel").textContent = collectorVal;
+      document.getElementById("settingsPanel").classList.add("hidden");
+      showToast("Cashier settings saved.", "success");
     }
 
     function resetSettings() {
-      localStorage.removeItem(STORAGE_KEYS.COLLECTOR);
+      localStorage.removeItem(STORAGE_KEY_COLLECTOR);
       document.getElementById("collectorInput").value = "Cashier 01";
       document.getElementById("activeCollectorLabel").textContent = "Cashier 01";
-      showToast("Reset to default configuration.", "info");
+      showToast("Cashier name reset to default.", "info");
     }
 
-    // Fetch Consumer Index & Billing Data from Apps Script or Demo Fallback
+    // Toast Notification Helpers
+    function showToast(message, type = "info") {
+      const banner = document.getElementById("toastBanner");
+      const msgEl = document.getElementById("toastMessage");
+      msgEl.textContent = message;
+
+      banner.className = "mx-3 mt-3 px-4 py-3 rounded-2xl text-xs font-semibold flex items-center justify-between shadow-sm border";
+      if (type === "success") {
+        banner.classList.add("bg-emerald-50", "text-emerald-800", "border-emerald-200");
+      } else if (type === "error") {
+        banner.classList.add("bg-rose-50", "text-rose-800", "border-rose-200");
+      } else {
+        banner.classList.add("bg-sky-50", "text-sky-800", "border-sky-200");
+      }
+      banner.classList.remove("hidden");
+    }
+
+    function hideToast() {
+      document.getElementById("toastBanner").classList.add("hidden");
+    }
+
+    // Fetch Consumer Index & Billing Data from Apps Script or Google Sheet Source
     async function loadConsumers() {
       const activeUrl = getActiveScriptUrl();
       setConnectionStatus("loading", "Syncing...");
 
       if (!activeUrl) {
-        // Fallback to local records when Script URL is not configured
+        // Direct read from Google Spreadsheet (17bLDJJhG7no1I-Zse0z590joarOibyT09IPBukhwXmA) via GViz JSON
+        try {
+          const gvizUrl = `https://docs.google.com/spreadsheets/d/${SPREADSHEET_ID}/gviz/tq?tqx=out:json&gid=${SHEET_GID}`;
+          const response = await fetch(gvizUrl);
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+
+          const rawText = await response.text();
+          const jsonMatch = rawText.match(/google\.visualization\.Query\.setResponse\(([\s\S]*?)\);/);
+          if (!jsonMatch) throw new Error("Unable to parse spreadsheet response");
+
+          const parsed = JSON.parse(jsonMatch[1]);
+          const cols = (parsed.table.cols || []).map(c => (c.label || c.id || "").trim().toLowerCase());
+          const rows = parsed.table.rows || [];
+
+          const findColIdx = (keywords) => cols.findIndex(col => keywords.some(k => col.includes(k)));
+
+          const idxCode = findColIdx(["account", "code", "acct", "id"]);
+          const idxName = findColIdx(["name", "consumer", "customer"]);
+          const idxAddr = findColIdx(["purok", "address", "zone", "barangay"]);
+          const idxPeriod = findColIdx(["period", "month", "billing"]);
+          const idxDate = findColIdx(["date", "due"]);
+          const idxCurr = findColIdx(["current", "bill", "amount"]);
+          const idxArr = findColIdx(["arrear", "prev", "balance_prev"]);
+          const idxTotal = findColIdx(["total", "due", "balance"]);
+          const idxStatus = findColIdx(["status", "remark"]);
+
+          const sheetConsumers = rows
+            .map((r, rIdx) => {
+              const cells = r.c || [];
+              const val = (i) => (i >= 0 && cells[i] && cells[i].v !== null && cells[i].v !== undefined) ? cells[i].v : "";
+              const fmt = (i) => (i >= 0 && cells[i] && cells[i].f) ? cells[i].f : String(val(i));
+
+              const currentBill = parseFloat(val(idxCurr >= 0 ? idxCurr : 4)) || 0;
+              const previousArrears = parseFloat(val(idxArr)) || 0;
+              const rawTotal = val(idxTotal >= 0 ? idxTotal : (idxCurr >= 0 ? idxCurr : 4));
+              const totalDue = rawTotal !== "" ? (parseFloat(rawTotal) || 0) : (currentBill + previousArrears);
+
+              let status = String(val(idxStatus)).toUpperCase().trim();
+              if (!status) {
+                status = totalDue <= 0 ? "PAID" : (previousArrears > 0 ? "PARTIAL" : "UNPAID");
+              }
+
+              return {
+                accountCode: String(val(idxCode >= 0 ? idxCode : 0) || `ACC-${rIdx + 1}`).trim(),
+                consumerName: String(val(idxName >= 0 ? idxName : 1) || "").trim(),
+                address: String(val(idxAddr >= 0 ? idxAddr : 2) || "—").trim(),
+                billingPeriod: String(fmt(idxPeriod >= 0 ? idxPeriod : 3) || "Current").trim(),
+                billDate: String(fmt(idxDate) || "—").trim(),
+                currentBill,
+                previousArrears,
+                totalDue,
+                status
+              };
+            })
+            .filter(c => c.consumerName && c.consumerName.toLowerCase() !== "consumer name" && c.consumerName.toLowerCase() !== "name");
+
+          if (sheetConsumers.length > 0) {
+            isDemoMode = false;
+            consumers = sheetConsumers;
+            document.getElementById("consumerCountBadge").textContent = `${consumers.length} accounts`;
+            setConnectionStatus("synced", "Sheet Live");
+            renderConsumerDropdown(consumers);
+
+            if (selectedConsumer) {
+              const refreshed = consumers.find(c => c.accountCode === selectedConsumer.accountCode);
+              if (refreshed) selectConsumer(refreshed);
+            }
+            return;
+          }
+        } catch (sheetErr) {
+          console.warn("Direct Google Sheet fetch note:", sheetErr);
+        }
+
+        // Fallback if sheet is private or empty
         isDemoMode = true;
         consumers = JSON.parse(JSON.stringify(DEMO_CONSUMERS));
         document.getElementById("consumerCountBadge").textContent = `${consumers.length} accounts`;
@@ -816,35 +872,24 @@
       }
 
       try {
-        // Fetch from Apps Script (expects JSON array or { consumers: [...] })
-        const response = await fetch(`${activeUrl}?action=getConsumers`, {
-          method: "GET"
-        });
+        const res = await fetch(activeUrl);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        const list = Array.isArray(data) ? data : (data.consumers || []);
 
-        if (!response.ok) {
-          throw new Error(`HTTP ${response.status}`);
-        }
-
-        const data = await response.json();
-        const rawList = Array.isArray(data) ? data : (data.consumers || data.records || []);
-
-        // Normalize fields from Consumer_Index & APP DATA sheets
-        consumers = rawList.map((item, idx) => {
-          const currentBill = parseFloat(item.currentBill ?? item.Current_Bill ?? item.amount ?? 0) || 0;
-          const previousArrears = parseFloat(item.previousArrears ?? item.Arrears ?? item.arrears ?? 0) || 0;
-          const totalDue = parseFloat(item.totalDue ?? item.Total_Due ?? item.balance ?? (currentBill + previousArrears)) || 0;
-
-          let status = (item.status || item.Status || "").toString().toUpperCase();
-          if (!status) {
-            status = totalDue <= 0 ? "PAID" : (previousArrears > 0 ? "PARTIAL" : "UNPAID");
-          }
+        isDemoMode = false;
+        consumers = list.map((item, idx) => {
+          const currentBill = parseFloat(item.currentBill) || 0;
+          const previousArrears = parseFloat(item.previousArrears) || 0;
+          const totalDue = item.totalDue !== undefined ? parseFloat(item.totalDue) : (currentBill + previousArrears);
+          const status = (item.status || (totalDue <= 0 ? "PAID" : (previousArrears > 0 ? "PARTIAL" : "UNPAID"))).toUpperCase();
 
           return {
-            accountCode: String(item.accountCode || item.Account_Code || item.account_no || `ACC-${idx + 1}`),
-            consumerName: String(item.consumerName || item.Consumer_Name || item.name || "Unknown Consumer"),
-            address: String(item.address || item.Purok || item.purok || "—"),
-            billingPeriod: String(item.billingPeriod || item.Billing_Period || item.period || "Current"),
-            billDate: String(item.billDate || item.Bill_Date || "—"),
+            accountCode: String(item.accountCode || `ACC-${idx + 1}`),
+            consumerName: String(item.consumerName || "Unknown Consumer"),
+            address: String(item.address || "—"),
+            billingPeriod: String(item.billingPeriod || "Current"),
+            billDate: String(item.billDate || "—"),
             currentBill,
             previousArrears,
             totalDue,
@@ -852,36 +897,26 @@
           };
         });
 
-        isDemoMode = false;
         document.getElementById("consumerCountBadge").textContent = `${consumers.length} accounts`;
         setConnectionStatus("synced", "Synced");
         renderConsumerDropdown(consumers);
 
-        // Re-sync currently selected consumer if any
         if (selectedConsumer) {
           const refreshed = consumers.find(c => c.accountCode === selectedConsumer.accountCode);
           if (refreshed) selectConsumer(refreshed);
         }
       } catch (err) {
-        console.error("Sync error:", err);
+        console.error("Failed to fetch from Apps Script:", err);
         setConnectionStatus("error", "Sync Error");
-        showToast("Could not connect to Google Sheets. Check Script URL.", "error");
-
-        // If no data loaded yet, load demo data so terminal remains usable
-        // If no data loaded yet, load local fallback records so terminal remains usable
-        if (consumers.length === 0) {
-          isDemoMode = true;
-          consumers = JSON.parse(JSON.stringify(DEMO_CONSUMERS));
-          document.getElementById("consumerCountBadge").textContent = `${consumers.length} accounts`;
-          renderConsumerDropdown(consumers);
-        }
+        showToast("Could not sync with server. Check connection or refresh.", "error");
       }
     }
 
-    // Search & Dropdown Rendering
+    // Consumer Search & Dropdown Rendering
     function handleSearchInput() {
-      const query = document.getElementById("consumerSearch").value.trim().toLowerCase();
-      document.getElementById("clearSearchBtn").classList.toggle("hidden", !query && !selectedConsumer);
+      const query = (document.getElementById("consumerSearch").value || "").trim().toLowerCase();
+      const clearBtn = document.getElementById("clearSearchBtn");
+      clearBtn.classList.toggle("hidden", query.length === 0 && !selectedConsumer);
 
       const filtered = consumers.filter(c =>
         c.consumerName.toLowerCase().includes(query) ||
@@ -894,22 +929,24 @@
     }
 
     function showDropdown() {
-      const dropdown = document.getElementById("consumerDropdown");
       if (consumers.length > 0) {
-        dropdown.classList.remove("hidden");
+        document.getElementById("consumerDropdown").classList.remove("hidden");
       }
+    }
+
+    function hideDropdown() {
+      document.getElementById("consumerDropdown").classList.add("hidden");
     }
 
     function renderConsumerDropdown(list) {
       const dropdown = document.getElementById("consumerDropdown");
-
       if (!list || list.length === 0) {
-        dropdown.innerHTML = `<div class="p-3 text-xs text-slate-400 text-center">No matching consumer found.</div>`;
+        dropdown.innerHTML = `<div class="p-4 text-xs text-slate-400 text-center">No matching consumer accounts found.</div>`;
         return;
       }
 
       dropdown.innerHTML = list.map(c => {
-        const statusColor =
+        const badgeClass =
           c.status === "PAID"
             ? "bg-emerald-100 text-emerald-700"
             : c.status === "PARTIAL"
@@ -919,19 +956,20 @@
         return `
           <button
             type="button"
-            onclick='selectConsumerByCode("${c.accountCode.replace(/"/g, "&quot;")}")'
-            class="w-full text-left px-3.5 py-2.5 hover:bg-water-50 active:bg-water-100 transition flex items-center justify-between gap-2"
+            onclick='selectConsumerByCode(${JSON.stringify(c.accountCode)})'
+            class="w-full text-left px-3.5 py-3 hover:bg-water-50 active:bg-water-100 transition flex items-center justify-between gap-2"
           >
             <div class="min-w-0">
               <div class="flex items-center gap-1.5">
-                <span class="font-mono text-[11px] font-bold text-water-700">${c.accountCode}</span>
-                <span class="text-xs font-bold text-slate-800 truncate">${c.consumerName}</span>
+                <span class="font-mono text-[11px] font-bold text-water-700">${escapeHtml(c.accountCode)}</span>
+                <span class="text-[10px] font-extrabold px-1.5 py-0.5 rounded-full ${badgeClass}">${escapeHtml(c.status)}</span>
               </div>
-              <div class="text-[11px] text-slate-500 truncate">${c.address}</div>
+              <div class="text-xs font-bold text-slate-900 truncate mt-0.5">${escapeHtml(c.consumerName)}</div>
+              <div class="text-[11px] text-slate-500 truncate">${escapeHtml(c.address)}</div>
             </div>
             <div class="text-right shrink-0">
-              <div class="font-mono text-xs font-extrabold text-slate-900">${formatPeso(c.totalDue)}</div>
-              <span class="inline-block text-[9px] font-extrabold px-1.5 py-0.2 rounded ${statusColor}">${c.status}</span>
+              <span class="block text-[10px] text-slate-400">Balance</span>
+              <span class="font-mono text-xs font-extrabold text-slate-900">${formatPeso(c.totalDue)}</span>
             </div>
           </button>
         `;
@@ -940,20 +978,16 @@
 
     function selectConsumerByCode(accountCode) {
       const found = consumers.find(c => c.accountCode === accountCode);
-      if (found) {
-        selectConsumer(found);
-      }
+      if (found) selectConsumer(found);
     }
 
     function selectConsumer(consumer) {
       selectedConsumer = consumer;
-
-      // Update Search Input & Hide Dropdown
       document.getElementById("consumerSearch").value = `${consumer.accountCode} — ${consumer.consumerName}`;
       document.getElementById("clearSearchBtn").classList.remove("hidden");
-      document.getElementById("consumerDropdown").classList.add("hidden");
+      hideDropdown();
 
-      // Populate Account Balance Summary Card
+      // Populate Summary Card
       document.getElementById("summaryAccountCode").textContent = consumer.accountCode;
       document.getElementById("summaryConsumerName").textContent = consumer.consumerName;
       document.getElementById("summaryAddress").textContent = consumer.address;
@@ -963,23 +997,18 @@
       document.getElementById("summaryArrears").textContent = formatPeso(consumer.previousArrears);
       document.getElementById("summaryTotalDue").textContent = formatPeso(consumer.totalDue);
 
-      // Status Badge Styling
-      const badge = document.getElementById("summaryStatusBadge");
-      badge.textContent = consumer.status;
-      badge.className = "text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full ";
+      const statusBadge = document.getElementById("summaryStatusBadge");
+      statusBadge.textContent = consumer.status;
+      statusBadge.className = "text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full";
       if (consumer.status === "PAID") {
-        badge.classList.add("bg-emerald-100", "text-emerald-700");
+        statusBadge.classList.add("bg-emerald-100", "text-emerald-700");
       } else if (consumer.status === "PARTIAL") {
-        badge.classList.add("bg-amber-100", "text-amber-700");
+        statusBadge.classList.add("bg-amber-100", "text-amber-700");
       } else {
-        badge.classList.add("bg-rose-100", "text-rose-700");
+        statusBadge.classList.add("bg-rose-100", "text-rose-700");
       }
 
       document.getElementById("balanceSummaryCard").classList.remove("hidden");
-
-      // Reset Payment Entry & Recalculate
-      document.getElementById("paymentAmountInput").value = "";
-      document.getElementById("referenceNoInput").value = "";
       updatePaymentCalculations();
     }
 
@@ -988,19 +1017,17 @@
       document.getElementById("consumerSearch").value = "";
       document.getElementById("clearSearchBtn").classList.add("hidden");
       document.getElementById("balanceSummaryCard").classList.add("hidden");
-      document.getElementById("paymentAmountInput").value = "";
-      document.getElementById("referenceNoInput").value = "";
+      clearPaymentAmount();
       renderConsumerDropdown(consumers);
-      updatePaymentCalculations();
     }
 
-    // Quick-Fill Buttons
+    // Payment Entry & Live Calculations
     function fillExactBalance() {
       if (!selectedConsumer) {
-        showToast("Please select a consumer account first.", "error");
+        showToast("Select a consumer account first.", "info");
         return;
       }
-      document.getElementById("paymentAmountInput").value = selectedConsumer.totalDue.toFixed(2);
+      document.getElementById("paymentAmountInput").value = Number(selectedConsumer.totalDue || 0).toFixed(2);
       updatePaymentCalculations();
     }
 
@@ -1009,221 +1036,213 @@
       updatePaymentCalculations();
     }
 
-    // Live Calculation Preview & Validation
     function updatePaymentCalculations() {
-      const amountVal = parseFloat(document.getElementById("paymentAmountInput").value);
-      const paymentAmount = isNaN(amountVal) || amountVal < 0 ? 0 : amountVal;
-      const totalDue = selectedConsumer ? selectedConsumer.totalDue : 0;
+      const amountInput = document.getElementById("paymentAmountInput");
+      const paid = parseFloat(amountInput.value) || 0;
+      const totalDue = selectedConsumer ? (Number(selectedConsumer.totalDue) || 0) : 0;
 
-      const remainingBalance = Math.max(0, totalDue - paymentAmount);
-      const changeDue = paymentAmount > totalDue ? paymentAmount - totalDue : 0;
+      const remaining = Math.max(0, totalDue - paid);
+      const changeDue = Math.max(0, paid - totalDue);
 
-      document.getElementById("calcRemainingBalance").textContent = formatPeso(remainingBalance);
+      document.getElementById("calcRemainingBalance").textContent = formatPeso(remaining);
       document.getElementById("calcChangeDue").textContent = formatPeso(changeDue);
 
-      const statusEl = document.getElementById("calcResultStatus");
-      const postBtn = document.getElementById("postPaymentBtn");
+      const statusPill = document.getElementById("calcResultStatus");
+      const submitBtn = document.getElementById("postPaymentBtn");
 
-      if (!selectedConsumer || paymentAmount <= 0) {
-        statusEl.textContent = "AWAITING AMOUNT";
-        statusEl.className = "text-[11px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-slate-200 text-slate-600";
-        postBtn.disabled = true;
+      statusPill.className = "text-[11px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full";
+
+      if (!selectedConsumer || paid <= 0) {
+        statusPill.textContent = "AWAITING AMOUNT";
+        statusPill.classList.add("bg-slate-200", "text-slate-600");
+        submitBtn.disabled = true;
         return;
       }
 
-      if (paymentAmount >= totalDue) {
-        statusEl.textContent = "PAID";
-        statusEl.className = "text-[11px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700";
+      if (remaining <= 0.009) {
+        statusPill.textContent = "PAID IN FULL";
+        statusPill.classList.add("bg-emerald-100", "text-emerald-700");
       } else {
-        statusEl.textContent = "PARTIAL";
-        statusEl.className = "text-[11px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-700";
+        statusPill.textContent = "PARTIAL PAYMENT";
+        statusPill.classList.add("bg-amber-100", "text-amber-700");
       }
 
-      postBtn.disabled = false;
+      submitBtn.disabled = isSubmitting;
     }
 
-    // Post Payment to Google Apps Script & Update UI
+    // Submit & Record Payment
     async function submitPayment() {
-      if (!selectedConsumer) return;
+      if (!selectedConsumer || isSubmitting) return;
 
-      const rawAmount = parseFloat(document.getElementById("paymentAmountInput").value);
-      if (isNaN(rawAmount) || rawAmount <= 0) {
-        showToast("Please enter a valid payment amount greater than ₱0.00.", "error");
+      const amountPaid = parseFloat(document.getElementById("paymentAmountInput").value) || 0;
+      if (amountPaid <= 0) {
+        showToast("Please enter a valid payment amount.", "error");
         return;
       }
 
-      const totalDue = selectedConsumer.totalDue;
-      const amountTendered = Number(rawAmount.toFixed(2));
-      const changeDue = amountTendered > totalDue ? Number((amountTendered - totalDue).toFixed(2)) : 0;
-      const appliedPayment = Number(Math.min(amountTendered, totalDue).toFixed(2));
-      const remainingBalance = Number(Math.max(0, totalDue - amountTendered).toFixed(2));
-      const resultingStatus = amountTendered >= totalDue ? "PAID" : "PARTIAL";
+      const totalDue = Number(selectedConsumer.totalDue) || 0;
+      const appliedAmount = Math.min(amountPaid, totalDue);
+      const remainingBalance = Math.max(0, Number((totalDue - appliedAmount).toFixed(2)));
+      const changeDue = Math.max(0, Number((amountPaid - totalDue).toFixed(2)));
+      const newStatus = remainingBalance <= 0.009 ? "PAID" : "PARTIAL";
 
-      const paymentDate = document.getElementById("paymentDateInput").value;
-      const paymentMethod = document.getElementById("paymentMethodInput").value;
-      const referenceNo = document.getElementById("referenceNoInput").value.trim();
-      const collector = document.getElementById("activeCollectorLabel").textContent;
+      const paymentDate = document.getElementById("paymentDateInput").value || new Date().toISOString().split("T")[0];
+      const paymentMethod = document.getElementById("paymentMethodInput").value || "Cash";
+      const referenceNo = (document.getElementById("referenceNoInput").value || "").trim();
+      const collector = localStorage.getItem(STORAGE_KEY_COLLECTOR) || "Cashier 01";
       const txnId = "TXN-" + Date.now().toString().slice(-6);
 
-      const payload = {
+      const record = {
         action: "recordPayment",
         txnId,
         accountCode: selectedConsumer.accountCode,
         consumerName: selectedConsumer.consumerName,
         billingPeriod: selectedConsumer.billingPeriod,
         totalDue,
-        amountPaid: amountTendered,
-        appliedAmount: appliedPayment,
+        amountPaid,
+        appliedAmount,
         changeDue,
         remainingBalance,
-        status: resultingStatus,
+        status: newStatus,
         paymentDate,
         paymentMethod,
         referenceNo,
         collector
       };
 
-      // Lock Submit Button while posting
-      const postBtn = document.getElementById("postPaymentBtn");
-      const postBtnText = document.getElementById("postPaymentBtnText");
-      postBtn.disabled = true;
-      postBtnText.textContent = "POSTING PAYMENT...";
+      isSubmitting = true;
+      const btn = document.getElementById("postPaymentBtn");
+      const btnText = document.getElementById("postPaymentBtnText");
+      btn.disabled = true;
+      btnText.textContent = "POSTING PAYMENT...";
 
-      const activeUrl = getActiveScriptUrl();
-      let syncNote = "Saved locally";
+      let syncNote = "Synced to Google Sheets Ledger";
 
-      if (activeUrl) {
-        setConnectionStatus("loading", "Posting...");
-        try {
-          // Use text/plain to prevent CORS preflight issues with Google Apps Script
-          await fetch(activeUrl, {
+      try {
+        const activeUrl = getActiveScriptUrl();
+        if (activeUrl) {
+          const res = await fetch(activeUrl, {
             method: "POST",
-            mode: "no-cors",
-            headers: {
-              "Content-Type": "text/plain;charset=utf-8"
-            },
-            body: JSON.stringify(payload)
+            headers: { "Content-Type": "text/plain;charset=utf-8" },
+            body: JSON.stringify(record)
           });
-
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const result = await res.json();
+          if (result && result.success === false) {
+            throw new Error(result.error || "Apps Script rejected payment");
+          }
           setConnectionStatus("synced", "Synced");
-          syncNote = "Posted to Google Sheets Ledger";
-        } catch (err) {
-          console.error("Post error:", err);
-          setConnectionStatus("error", "Post Error");
-          syncNote = "Saved locally (Offline / Sync Error)";
+        } else {
+          syncNote = "Recorded Locally (Set SCRIPT_URL to sync writes to Sheet)";
         }
+
+        // Update local consumer cache
+        selectedConsumer.totalDue = remainingBalance;
+        selectedConsumer.status = newStatus;
+        if (remainingBalance === 0) {
+          selectedConsumer.previousArrears = 0;
+          selectedConsumer.currentBill = 0;
+        }
+
+        // Add to session log
+        sessionPayments.unshift(record);
+        renderSessionLog();
+
+        // Populate & Show Thermal Receipt Modal
+        populateReceiptModal(record, syncNote);
+        document.getElementById("receiptModal").classList.remove("hidden");
+      } catch (err) {
+        console.error("Payment submission error:", err);
+        setConnectionStatus("error", "Sync Error");
+        showToast("Error posting payment: " + err.message, "error");
+      } finally {
+        isSubmitting = false;
+        btnText.textContent = "POST PAYMENT";
+        updatePaymentCalculations();
       }
-
-      // Update Local Consumer State
-      selectedConsumer.totalDue = remainingBalance;
-      selectedConsumer.status = resultingStatus;
-      if (remainingBalance === 0) {
-        selectedConsumer.currentBill = 0;
-        selectedConsumer.previousArrears = 0;
-      }
-
-      // Add to Session Log
-      sessionPayments.unshift(payload);
-      renderSessionLog();
-
-      // Populate & Show Thermal Receipt Modal
-      populateReceiptModal(payload, syncNote);
-      document.getElementById("receiptModal").classList.remove("hidden");
-
-      // Restore Button Label
-      postBtnText.textContent = "POST PAYMENT";
     }
 
-    // Populate 57mm Receipt Modal
-    function populateReceiptModal(txn, syncNote) {
+    function populateReceiptModal(rec, syncNote) {
       document.getElementById("modalSyncNote").textContent = syncNote;
-      document.getElementById("rcptTxnId").textContent = `TXN: ${txn.txnId}`;
-      document.getElementById("rcptDate").textContent = txn.paymentDate;
-      document.getElementById("rcptAcct").textContent = txn.accountCode;
-      document.getElementById("rcptName").textContent = txn.consumerName;
-      document.getElementById("rcptPeriod").textContent = txn.billingPeriod;
-      document.getElementById("rcptTotalDue").textContent = formatPeso(txn.totalDue);
-      document.getElementById("rcptAmountPaid").textContent = formatPeso(txn.amountPaid);
-      document.getElementById("rcptChange").textContent = formatPeso(txn.changeDue);
-      document.getElementById("rcptRemaining").textContent = formatPeso(txn.remainingBalance);
-      document.getElementById("rcptStatus").textContent = txn.status;
-      document.getElementById("rcptMethod").textContent = txn.paymentMethod;
-      document.getElementById("rcptCollector").textContent = txn.collector;
-
-      const refRow = document.getElementById("rcptRefRow");
-      if (txn.referenceNo) {
-        refRow.classList.remove("hidden");
-        document.getElementById("rcptRef").textContent = txn.referenceNo;
-      } else {
-        refRow.classList.add("hidden");
-      }
+      document.getElementById("rcptTxnId").textContent = `TXN: #${rec.txnId}`;
+      document.getElementById("rcptDate").textContent = rec.paymentDate;
+      document.getElementById("rcptAcct").textContent = rec.accountCode;
+      document.getElementById("rcptName").textContent = rec.consumerName;
+      document.getElementById("rcptPeriod").textContent = rec.billingPeriod;
+      document.getElementById("rcptTotalDue").textContent = formatPeso(rec.totalDue);
+      document.getElementById("rcptAmountPaid").textContent = formatPeso(rec.amountPaid);
+      document.getElementById("rcptChange").textContent = formatPeso(rec.changeDue);
+      document.getElementById("rcptRemaining").textContent = formatPeso(rec.remainingBalance);
+      document.getElementById("rcptStatus").textContent = rec.status;
+      document.getElementById("rcptMethod").textContent = rec.paymentMethod;
+      document.getElementById("rcptRef").textContent = rec.referenceNo || "—";
+      document.getElementById("rcptCollector").textContent = rec.collector;
     }
 
-    // Close Modal & Reset Form for Next Consumer
     function closeModalAndReset() {
       document.getElementById("receiptModal").classList.add("hidden");
+      document.getElementById("referenceNoInput").value = "";
       clearSelectedConsumer();
     }
 
-    // Render Session Collection Log
     function renderSessionLog() {
-      const listEl = document.getElementById("sessionLogList");
-      const totalBadge = document.getElementById("sessionTotalBadge");
+      const container = document.getElementById("sessionLogList");
+      const badge = document.getElementById("sessionTotalBadge");
 
-      const totalCollected = sessionPayments.reduce((sum, item) => sum + (item.appliedAmount || item.amountPaid), 0);
-      totalBadge.textContent = `Total: ${formatPeso(totalCollected)}`;
+      const totalCollected = sessionPayments.reduce((sum, p) => sum + (Number(p.appliedAmount) || 0), 0);
+      badge.textContent = `Total: ${formatPeso(totalCollected)}`;
 
       if (sessionPayments.length === 0) {
-        listEl.innerHTML = `<p class="text-xs text-slate-400 text-center py-4">No payments posted in this session yet.</p>`;
+        container.innerHTML = `<p class="text-xs text-slate-400 text-center py-4">No payments posted in this session yet.</p>`;
         return;
       }
 
-      listEl.innerHTML = sessionPayments.map(p => {
-        const badgeClass = p.status === "PAID"
-          ? "bg-emerald-100 text-emerald-700"
-          : "bg-amber-100 text-amber-700";
-
-        return `
-          <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center justify-between gap-2">
-            <div class="min-w-0">
-              <div class="flex items-center gap-1.5">
-                <span class="font-mono text-[11px] font-bold text-water-700">${p.accountCode}</span>
-                <span class="text-xs font-bold text-slate-800 truncate">${p.consumerName}</span>
-              </div>
-              <div class="text-[11px] text-slate-500 mt-0.5">
-                ${p.paymentMethod}${p.referenceNo ? ` • Ref: ${p.referenceNo}` : ""} • ${p.paymentDate}
-              </div>
-            </div>
-            <div class="text-right shrink-0">
-              <div class="font-mono text-xs font-extrabold text-slate-900">${formatPeso(p.amountPaid)}</div>
-              <span class="inline-block text-[9px] font-extrabold px-1.5 py-0.2 rounded ${badgeClass}">${p.status}</span>
-            </div>
+      container.innerHTML = sessionPayments.map(p => `
+        <div class="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 border border-slate-200/70 text-xs">
+          <div class="min-w-0">
+            <div class="font-bold text-slate-900 truncate">${escapeHtml(p.consumerName)}</div>
+            <div class="text-[11px] text-slate-500 font-mono">${escapeHtml(p.accountCode)} • ${escapeHtml(p.paymentMethod)}</div>
           </div>
-        `;
-      }).join("");
+          <div class="text-right shrink-0">
+            <div class="font-mono font-extrabold text-emerald-700">${formatPeso(p.appliedAmount)}</div>
+            <div class="text-[10px] font-bold text-slate-400">${escapeHtml(p.status)}</div>
+          </div>
+        </div>
+      `).join("");
     }
 
-    // Toast Helper
-    function showToast(msg, type = "info") {
-      const banner = document.getElementById("toastBanner");
-      const messageEl = document.getElementById("toastMessage");
-      messageEl.textContent = msg;
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;");
+    }
 
-      banner.className = "mx-3 mt-3 px-4 py-3 rounded-2xl text-xs font-semibold flex items-center justify-between shadow-sm border ";
-      if (type === "error") {
-        banner.classList.add("bg-rose-50", "text-rose-700", "border-rose-200");
-      } else {
-        banner.classList.add("bg-water-50", "text-water-800", "border-water-200");
+    // Close dropdown on outside click
+    document.addEventListener("click", function (e) {
+      const searchEl = document.getElementById("consumerSearch");
+      const dropdownEl = document.getElementById("consumerDropdown");
+      if (searchEl && dropdownEl && !searchEl.contains(e.target) && !dropdownEl.contains(e.target)) {
+        hideDropdown();
       }
+    });
 
-      banner.classList.remove("hidden");
-      clearTimeout(window._toastTimer);
-      window._toastTimer = setTimeout(hideToast, 4500);
-    }
+    // Initialize Application on Load
+    window.addEventListener("DOMContentLoaded", function () {
+      const today = new Date().toISOString().split("T")[0];
+      const dateInput = document.getElementById("paymentDateInput");
+      if (dateInput) dateInput.value = today;
 
-    function hideToast() {
-      document.getElementById("toastBanner").classList.add("hidden");
-    }
+      const savedCollector = localStorage.getItem(STORAGE_KEY_COLLECTOR) || "Cashier 01";
+      const collectorInput = document.getElementById("collectorInput");
+      const activeCollectorLabel = document.getElementById("activeCollectorLabel");
+      if (collectorInput) collectorInput.value = savedCollector;
+      if (activeCollectorLabel) activeCollectorLabel.textContent = savedCollector;
+
+      checkAuthState();
+    });
   </script>
 </body>
 </html>

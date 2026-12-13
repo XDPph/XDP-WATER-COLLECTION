@@ -231,12 +231,8 @@
             <label for="collectorInput" class="block text-[11px] font-semibold text-sky-100 mb-1">Cashier / Collector Name</label>
             <input type="text" id="collectorInput" placeholder="e.g., Cashier 01" class="w-full px-3 py-2 rounded-xl bg-white/95 text-slate-900 font-semibold text-xs focus:outline-none" />
           </div>
-          <div>
-            <label for="scriptUrlInput" class="block text-[11px] font-semibold text-sky-100 mb-1">Google Apps Script Web App URL</label>
-            <input type="url" id="scriptUrlInput" placeholder="https://script.google.com/macros/s/.../exec" class="w-full px-3 py-2 rounded-xl bg-white/95 text-slate-900 font-mono text-[11px] focus:outline-none" />
-          </div>
           <div class="flex items-center gap-2 pt-1">
-            <button type="button" onclick="saveSettings()" class="flex-1 py-2 px-3 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-xs transition">Save &amp; Sync</button>
+            <button type="button" onclick="saveSettings()" class="flex-1 py-2 px-3 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-xs transition">Save</button>
             <button type="button" onclick="resetSettings()" class="py-2 px-3 rounded-xl bg-white/15 hover:bg-white/25 text-white font-semibold text-xs transition">Reset</button>
           </div>
         </div>
@@ -693,15 +689,12 @@
       const dateInput = document.getElementById("paymentDateInput");
       if (dateInput) dateInput.value = localDate;
 
-      // Restore Saved Collector Name & Script URL
+      // Restore Saved Collector Name
       const savedCollector = localStorage.getItem(STORAGE_KEYS.COLLECTOR) || "Cashier 01";
-      const savedUrl = localStorage.getItem(STORAGE_KEYS.CUSTOM_URL) || "";
       const collectorLabel = document.getElementById("activeCollectorLabel");
       const collectorInput = document.getElementById("collectorInput");
-      const urlInput = document.getElementById("scriptUrlInput");
       if (collectorLabel) collectorLabel.textContent = savedCollector;
       if (collectorInput) collectorInput.value = savedCollector;
-      if (urlInput) urlInput.value = savedUrl;
 
       // Close consumer dropdown when clicking outside
       document.addEventListener("click", (e) => {
@@ -792,29 +785,19 @@
 
     function saveSettings() {
       const collector = document.getElementById("collectorInput").value.trim() || "Cashier 01";
-      const customUrl = document.getElementById("scriptUrlInput").value.trim();
 
       localStorage.setItem(STORAGE_KEYS.COLLECTOR, collector);
-      if (customUrl) {
-        localStorage.setItem(STORAGE_KEYS.CUSTOM_URL, customUrl);
-      } else {
-        localStorage.removeItem(STORAGE_KEYS.CUSTOM_URL);
-      }
 
       document.getElementById("activeCollectorLabel").textContent = collector;
       toggleSettingsPanel();
-      showToast("Settings saved. Refreshing consumer records...", "info");
-      loadConsumers();
+      showToast("Cashier settings saved.", "info");
     }
 
     function resetSettings() {
-      localStorage.removeItem(STORAGE_KEYS.CUSTOM_URL);
       localStorage.removeItem(STORAGE_KEYS.COLLECTOR);
-      document.getElementById("scriptUrlInput").value = "";
       document.getElementById("collectorInput").value = "Cashier 01";
       document.getElementById("activeCollectorLabel").textContent = "Cashier 01";
       showToast("Reset to default configuration.", "info");
-      loadConsumers();
     }
 
     // Fetch Consumer Index & Billing Data from Apps Script or Demo Fallback

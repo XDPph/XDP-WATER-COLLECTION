@@ -245,14 +245,14 @@
       <!-- Main Operational Content -->
       <main class="p-3 space-y-3.5">
 
-        <!-- STEP 1: Consumer Lookup -->
+        <!-- STEP 1: Consumer Lookup (Unpaid & Partial Accounts Only) -->
         <section class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/90">
           <div class="flex items-center justify-between mb-2">
             <label for="consumerSearch" class="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
               <span class="w-5 h-5 rounded-full bg-water-100 text-water-700 inline-flex items-center justify-center text-[11px] font-extrabold">1</span>
               Find Consumer Account
             </label>
-            <span id="consumerCountBadge" class="text-[11px] font-medium text-slate-400">0 latest bills</span>
+            <span id="consumerCountBadge" class="text-[11px] font-medium text-slate-400">0 unpaid bills</span>
           </div>
 
           <div class="relative">
@@ -264,7 +264,7 @@
               id="consumerSearch"
               oninput="handleSearchInput()"
               onfocus="showDropdown()"
-              placeholder="Search Name or Account No..."
+              placeholder="Search Unpaid Name or Account No..."
               autocomplete="off"
               class="w-full pl-10 pr-9 py-3 text-sm font-medium bg-slate-50 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-water-500 focus:bg-white transition"
             />
@@ -273,7 +273,7 @@
             </button>
           </div>
 
-          <!-- Filterable Dropdown List (Latest Bill Per Account Only) -->
+          <!-- Filterable Dropdown List (Unpaid/Partial Latest Bill Per Account Only) -->
           <div id="consumerDropdown" class="hidden mt-2 max-h-60 overflow-y-auto divide-y divide-slate-100 border border-slate-200 rounded-xl bg-white shadow-lg"></div>
         </section>
 
@@ -732,6 +732,13 @@
       return Number.isNaN(parsed) ? 0 : parsed;
     }
 
+    function isUnpaidAccount(rec) {
+      if (!rec) return false;
+      const normalizedStatus = String(rec.status || "").toUpperCase().trim();
+      const balance = Number(rec.totalDue) || 0;
+      return normalizedStatus !== "PAID" && balance > 0.009;
+    }
+
     function getLatestBillsPerAccount(records) {
       const latestMap = new Map();
 
@@ -758,7 +765,9 @@
         }
       });
 
-      return Array.from(latestMap.values()).map(entry => entry.rec);
+      return Array.from(latestMap.values())
+        .map(entry => entry.rec)
+        .filter(isUnpaidAccount);
     }
 
     function getActiveScriptUrl() {
@@ -1185,13 +1194,17 @@
             .filter(item => item.consumerName && item.consumerName !== "Unknown Consumer" && item.consumerName !== "0");
 
           state.consumers = getLatestBillsPerAccount(normalizedList);
-          document.getElementById("consumerCountBadge").textContent = `${state.consumers.length} latest bills`;
+          document.getElementById("consumerCountBadge").textContent = `${state.consumers.length} unpaid bills`;
           setConnectionStatus("synced", "Synced");
           renderConsumerDropdown(state.consumers);
 
           if (state.selectedConsumer) {
             const refreshed = state.consumers.find(c => c.accountCode === state.selectedConsumer.accountCode);
-            if (refreshed) selectConsumer(refreshed);
+            if (refreshed) {
+              selectConsumer(refreshed);
+            } else {
+              clearSelectedConsumer();
+            }
           }
           return;
         } catch (err) {
@@ -1224,15 +1237,19 @@
         }
 
         state.consumers = getLatestBillsPerAccount(allSheetRows);
-        document.getElementById("consumerCountBadge").textContent = `${state.consumers.length} latest bills`;
+        document.getElementById("consumerCountBadge").textContent = `${state.consumers.length} unpaid bills`;
 
-        if (state.consumers.length > 0) {
+        if (allSheetRows.length > 0) {
           setConnectionStatus("synced", activeTabLabel);
           renderConsumerDropdown(state.consumers);
 
           if (state.selectedConsumer) {
             const refreshed = state.consumers.find(c => c.accountCode === state.selectedConsumer.accountCode);
-            if (refreshed) selectConsumer(refreshed);
+            if (refreshed) {
+              selectConsumer(refreshed);
+            } else {
+              clearSelectedConsumer();
+            }
           }
         } else {
           setConnectionStatus("error", "0 Bills Found");
@@ -1242,7 +1259,7 @@
       } catch (sheetErr) {
         console.error("Failed to fetch sheet data:", sheetErr);
         state.consumers = [];
-        document.getElementById("consumerCountBadge").textContent = "0 latest bills";
+        document.getElementById("consumerCountBadge").textContent = "0 unpaid bills";
         setConnectionStatus("error", "Sync Error");
         renderConsumerDropdown([]);
         showToast(`Could not load bills: ${sheetErr.message}`, "error");
@@ -1259,11 +1276,13 @@
       const clearBtn = document.getElementById("clearSearchBtn");
       clearBtn.classList.toggle("hidden", query.length === 0 && !state.selectedConsumer);
 
-      const filtered = state.consumers.filter(c =>
-        c.consumerName.toLowerCase().includes(query) ||
-        c.accountCode.toLowerCase().includes(query) ||
-        c.address.toLowerCase().includes(query)
-      );
+      const filtered = state.consumers
+        .filter(isUnpaidAccount)
+        .filter(c =>
+          c.consumerName.toLowerCase().includes(query) ||
+          c.accountCode.toLowerCase().includes(query) ||
+          c.address.toLowerCase().includes(query)
+        );
 
       renderConsumerDropdown(filtered);
       showDropdown();
@@ -1281,16 +1300,16 @@
 
     function renderConsumerDropdown(list) {
       const dropdown = document.getElementById("consumerDropdown");
-      if (!list || list.length === 0) {
-        dropdown.innerHTML = `<div class="p-4 text-xs text-slate-400 text-center">No matching consumer accounts found.</div>`;
+      const unpaidList = (list || []).filter(isUnpaidAccount);
+
+      if (unpaidList.length === 0) {
+        dropdown.innerHTML = `<div class="p-4 text-xs text-slate-400 text-center">No unpaid consumer accounts found.</div>`;
         return;
       }
 
-      dropdown.innerHTML = list.map(c => {
+      dropdown.innerHTML = unpaidList.map(c => {
         const badgeClass =
-          c.status === "PAID"
-            ? "bg-emerald-100 text-emerald-700"
-            : c.status === "PARTIAL"
+          c.status === "PARTIAL"
             ? "bg-amber-100 text-amber-700"
             : "bg-rose-100 text-rose-700";
 
@@ -1319,7 +1338,7 @@
     }
 
     function selectConsumerByCode(accountCode) {
-      const found = state.consumers.find(c => c.accountCode === accountCode);
+      const found = state.consumers.find(c => c.accountCode === accountCode && isUnpaidAccount(c));
       if (found) selectConsumer(found);
     }
 
@@ -1545,6 +1564,11 @@
           consumer.previousArrears = 0;
           consumer.currentBill = 0;
         }
+
+        // Remove paid accounts from the active unpaid lookup list immediately
+        state.consumers = state.consumers.filter(isUnpaidAccount);
+        document.getElementById("consumerCountBadge").textContent = `${state.consumers.length} unpaid bills`;
+        renderConsumerDropdown(state.consumers);
 
         state.sessionPayments.unshift(record);
         populateReceiptModal(record, syncNote);

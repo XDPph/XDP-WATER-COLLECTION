@@ -422,4 +422,996 @@
         <section class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/90">
           <div class="flex items-center justify-between mb-2.5">
             <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500">Session Collection Log</h3>
-            <span
+            <span id="sessionTotalBadge" class="font-mono text-xs font-bold text-water-700 bg-water-50 px-2 py-0.5 rounded-lg border border-water-100">
+              Total: ₱0.00
+            </span>
+          </div>
+
+          <div id="sessionLogList" class="space-y-2">
+            <p class="text-xs text-slate-400 text-center py-4">No payments posted in this session yet.</p>
+          </div>
+        </section>
+
+      </main>
+    </div>
+
+    <!-- Footer -->
+    <footer class="py-4 px-4 text-center border-t border-slate-200/80 bg-white mt-4">
+      <p class="text-[11px] font-semibold text-slate-400 tracking-wide">Powered by <span class="text-water-700 font-bold">XDP Water Works</span></p>
+    </footer>
+  </div>
+
+  <!-- Confirmation & 57mm Thermal Receipt Modal -->
+  <div id="receiptModal" class="hidden fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white w-full max-w-[380px] rounded-3xl shadow-2xl overflow-hidden border border-slate-200">
+      <div class="bg-emerald-600 text-white px-5 py-4 text-center">
+        <div class="w-11 h-11 rounded-full bg-white/20 mx-auto flex items-center justify-center mb-2">
+          <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+          </svg>
+        </div>
+        <h3 class="font-extrabold text-base tracking-tight">Payment Recorded!</h3>
+        <p id="modalSyncNote" class="text-xs text-emerald-100 mt-0.5">Synced to Dalcon Waterworks Ledger</p>
+      </div>
+
+      <!-- Printable 57mm Receipt Preview -->
+      <div class="p-4 bg-slate-100 flex justify-center">
+        <div id="thermalReceiptArea" class="w-[57mm] bg-white p-3 shadow-sm border border-dashed border-slate-300 font-mono text-[10px] text-slate-900 leading-snug">
+          <div class="text-center border-b border-dashed border-slate-400 pb-1.5 mb-1.5">
+            <div class="font-bold text-[11px]">DALCON WATERWORKS</div>
+            <div class="text-[9px]">OFFICIAL PAYMENT RECEIPT</div>
+            <div id="rcptTxnId" class="text-[8.5px] mt-0.5">TXN: #000000</div>
+          </div>
+
+          <div class="space-y-0.5 text-[9.5px]">
+            <div class="flex justify-between">
+              <span>Date:</span>
+              <span id="rcptDate" class="font-bold">—</span>
+            </div>
+            <div class="flex justify-between">
+              <span>Acct #:</span>
+              <span id="rcptAcct" class="font-bold">—</span>
+            </div>
+            <div>
+              <span>Name:</span>
+              <div id="rcptName" class="font-bold uppercase break-words">—</div>
+            </div>
+            <div class="flex justify-between">
+              <span>Period:</span>
+              <span id="rcptPeriod">—</span>
+            </div>
+          </div>
+
+          <div class="border-t border-b border-dashed border-slate-400 my-1.5 py-1.5 space-y-0.5 text-[9.5px]">
+            <div class="flex justify-between">
+              <span>Total Due:</span>
+              <span id="rcptTotalDue">₱0.00</span>
+            </div>
+            <div class="flex justify-between font-bold text-[10.5px]">
+              <span>AMOUNT PAID:</span>
+              <span id="rcptAmountPaid">₱0.00</span>
+            </div>
+            <div class="flex justify-between">
+              <span>Change:</span>
+              <span id="rcptChange">₱0.00</span>
+            </div>
+            <div class="flex justify-between font-bold">
+              <span>Bal. Left:</span>
+              <span id="rcptRemaining">₱0.00</span>
+            </div>
+          </div>
+
+          <div class="space-y-0.5 text-[9px]">
+            <div class="flex justify-between">
+              <span>Status:</span>
+              <span id="rcptStatus" class="font-bold">PAID</span>
+            </div>
+            <div class="flex justify-between">
+              <span>Method:</span>
+              <span id="rcptMethod">Cash</span>
+            </div>
+            <div id="rcptRefRow" class="flex justify-between">
+              <span>Ref/OR:</span>
+              <span id="rcptRef">—</span>
+            </div>
+            <div class="flex justify-between">
+              <span>Cashier:</span>
+              <span id="rcptCollector">Cashier 01</span>
+            </div>
+          </div>
+
+          <div class="text-center border-t border-dashed border-slate-400 mt-2 pt-1.5 text-[8.5px]">
+            <div>Thank you for your payment!</div>
+            <div>Powered by XDP Water Works</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="p-4 bg-white border-t border-slate-100 flex flex-col gap-2 no-print">
+        <button onclick="window.print()" class="w-full py-3 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 active:scale-[0.99] transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
+          </svg>
+          Print 57mm Receipt
+        </button>
+        <button onclick="closeModalAndReset()" class="w-full py-3 px-4 rounded-xl bg-water-600 hover:bg-water-700 text-white font-bold text-xs uppercase tracking-wider active:scale-[0.99] transition">
+          Next Payment
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Application Logic -->
+  <script>
+    /**
+     * ============================================================================
+     * GOOGLE SHEETS DATABASE SOURCE & OUTPUT CONFIGURATION
+     * Spreadsheet ID: 17bLDJJhG7no1I-Zse0z590joarOibyT09IPBukhwXmA
+     * Target Tab: "Readings_Bills" (gid=1014879568)
+     * Exact Sheet Columns:
+     *   Col A (0): Bill_ID (blank header)
+     *   Col B (1): Billing_Month
+     *   Col C (2): Account_No
+     *   Col D (3): Full_Name
+     *   Col E (4): Reading_Date
+     *   Col F (5): Prev_Reading
+     *   Col G (6): Curr_Reading
+     *   Col H (7): Consumption
+     *   Col I (8): Current_Charge   -> Maps to "Current Bill"
+     *   Col J (9): Arrears          -> Maps to "Previous Arrears"
+     *   Col K (10): Amount_Due
+     *   Col L (11): Payment_Status
+     *   Col M (12): Amount_Paid
+     *   Col N (13): Balance_Due     -> Maps to "Total Balance Due"
+     * ============================================================================
+     */
+    const SPREADSHEET_ID = "17bLDJJhG7no1I-Zse0z590joarOibyT09IPBukhwXmA";
+    const SHEET_NAME = "Readings_Bills";
+    const SHEET_GID = "1014879568";
+    const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbyvaGbcb4XGstIqv4GQ_mpbFpLv8RhLG4xUTT5XIegwk2MIbDyKGRdcA7h2TCIgXlYK/exec";
+    const ADMIN_PASSCODE = "052140";
+
+    // LocalStorage / SessionStorage Keys
+    const STORAGE_KEY_COLLECTOR = "dalcon_collector_name";
+    const STORAGE_KEY_AUTH = "dalcon_admin_unlocked";
+
+    // Application State
+    let consumers = [];
+    let selectedConsumer = null;
+    let sessionPayments = [];
+    let isSubmitting = false;
+
+    // Currency & Number Parsers
+    function parseMoney(val) {
+      if (typeof val === "number") return isNaN(val) ? 0 : val;
+      if (!val) return 0;
+      const cleaned = String(val).replace(/[₱,\s]/g, "");
+      const num = parseFloat(cleaned);
+      return isNaN(num) ? 0 : num;
+    }
+
+    function formatPeso(amount) {
+      const num = Number(amount) || 0;
+      return "₱" + num.toLocaleString("en-PH", {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2
+      });
+    }
+
+    // Parse Reading / Bill Date to Timestamp for Latest-Bill Comparison
+    function parseReadingTimestamp(dateStr) {
+      if (!dateStr || dateStr === "—") return 0;
+      const str = String(dateStr).trim();
+
+      const gvizDateMatch = str.match(/^Date\((\d{4}),\s*(\d{1,2}),\s*(\d{1,2})/);
+      if (gvizDateMatch) {
+        return new Date(
+          Number(gvizDateMatch[1]),
+          Number(gvizDateMatch[2]),
+          Number(gvizDateMatch[3])
+        ).getTime();
+      }
+
+      const parsed = Date.parse(str);
+      return Number.isNaN(parsed) ? 0 : parsed;
+    }
+
+    // Keep ONLY the Latest Bill Per Consumer Account (hides older readings in dropdown)
+    function getLatestBillsPerAccount(records) {
+      const latestMap = new Map();
+
+      (records || []).forEach((rec, idx) => {
+        const accountKey = String(rec.accountCode || rec.consumerName || "")
+          .trim()
+          .toUpperCase();
+        if (!accountKey) return;
+
+        const recDateTs = parseReadingTimestamp(rec.billDate);
+        const recOrder = Number(rec.rowNumber || idx + 2);
+        const existing = latestMap.get(accountKey);
+
+        if (!existing) {
+          latestMap.set(accountKey, { rec, dateTs: recDateTs, order: recOrder });
+          return;
+        }
+
+        if (
+          recDateTs > existing.dateTs ||
+          (recDateTs === existing.dateTs && recOrder > existing.order)
+        ) {
+          latestMap.set(accountKey, { rec, dateTs: recDateTs, order: recOrder });
+        }
+      });
+
+      return Array.from(latestMap.values()).map(entry => entry.rec);
+    }
+
+    // Active Apps Script URL Helper
+    function getActiveScriptUrl() {
+      const url = (SCRIPT_URL || "").trim();
+      if (!url || url === "YOUR_GOOGLE_APPS_SCRIPT_WEB_APP_URL" || !url.startsWith("http")) {
+        return "";
+      }
+      return url;
+    }
+
+    // Connection Status Badge Helper
+    function setConnectionStatus(state, label) {
+      const dot = document.getElementById("statusDot");
+      const text = document.getElementById("statusText");
+      if (!dot || !text) return;
+
+      dot.className = "w-2.5 h-2.5 rounded-full";
+      if (state === "loading") {
+        dot.classList.add("bg-amber-400", "animate-pulse");
+      } else if (state === "synced") {
+        dot.classList.add("bg-emerald-400");
+      } else if (state === "error") {
+        dot.classList.add("bg-rose-400");
+      } else {
+        dot.classList.add("bg-sky-300");
+      }
+      text.textContent = label;
+    }
+
+    // Admin Login & Lock Controls
+    function checkAuthState() {
+      const isUnlocked =
+        localStorage.getItem(STORAGE_KEY_AUTH) === "true" ||
+        sessionStorage.getItem(STORAGE_KEY_AUTH) === "true";
+
+      if (isUnlocked) {
+        unlockTerminalUI();
+      } else {
+        lockTerminalUI();
+      }
+    }
+
+    function unlockTerminalUI() {
+      document.getElementById("adminLoginScreen").classList.add("hidden");
+      const appContainer = document.getElementById("terminalAppContainer");
+      appContainer.classList.remove("hidden");
+      appContainer.classList.add("flex");
+      loadConsumers();
+    }
+
+    function lockTerminalUI() {
+      const appContainer = document.getElementById("terminalAppContainer");
+      appContainer.classList.add("hidden");
+      appContainer.classList.remove("flex");
+      document.getElementById("adminLoginScreen").classList.remove("hidden");
+      const passInput = document.getElementById("adminPasscodeInput");
+      if (passInput) {
+        passInput.value = "";
+        passInput.focus();
+      }
+    }
+
+    function handleAdminLogin(event) {
+      event.preventDefault();
+      const passInput = document.getElementById("adminPasscodeInput");
+      const errorMsg = document.getElementById("loginErrorMsg");
+      const remember = document.getElementById("rememberSessionCheckbox").checked;
+      const entered = (passInput.value || "").trim();
+
+      if (entered === ADMIN_PASSCODE) {
+        errorMsg.classList.add("hidden");
+        if (remember) {
+          localStorage.setItem(STORAGE_KEY_AUTH, "true");
+        } else {
+          sessionStorage.setItem(STORAGE_KEY_AUTH, "true");
+        }
+        unlockTerminalUI();
+      } else {
+        errorMsg.classList.remove("hidden");
+        passInput.classList.remove("animate-shake");
+        void passInput.offsetWidth;
+        passInput.classList.add("animate-shake");
+        passInput.value = "";
+        passInput.focus();
+      }
+    }
+
+    function lockTerminal() {
+      localStorage.removeItem(STORAGE_KEY_AUTH);
+      sessionStorage.removeItem(STORAGE_KEY_AUTH);
+      lockTerminalUI();
+    }
+
+    function togglePasscodeVisibility() {
+      const passInput = document.getElementById("adminPasscodeInput");
+      const showIcon = document.getElementById("eyeIconShow");
+      const hideIcon = document.getElementById("eyeIconHide");
+      if (passInput.type === "password") {
+        passInput.type = "text";
+        showIcon.classList.add("hidden");
+        hideIcon.classList.remove("hidden");
+      } else {
+        passInput.type = "password";
+        showIcon.classList.remove("hidden");
+        hideIcon.classList.add("hidden");
+      }
+    }
+
+    // Settings Panel Controls
+    function toggleSettingsPanel() {
+      const panel = document.getElementById("settingsPanel");
+      panel.classList.toggle("hidden");
+    }
+
+    function saveSettings() {
+      const collectorVal = (document.getElementById("collectorInput").value || "").trim() || "Cashier 01";
+      localStorage.setItem(STORAGE_KEY_COLLECTOR, collectorVal);
+      document.getElementById("activeCollectorLabel").textContent = collectorVal;
+      document.getElementById("settingsPanel").classList.add("hidden");
+      showToast("Cashier settings saved.", "success");
+    }
+
+    function resetSettings() {
+      localStorage.removeItem(STORAGE_KEY_COLLECTOR);
+      document.getElementById("collectorInput").value = "Cashier 01";
+      document.getElementById("activeCollectorLabel").textContent = "Cashier 01";
+      showToast("Cashier name reset to default.", "info");
+    }
+
+    // Toast Notification Helpers
+    function showToast(message, type = "info") {
+      const banner = document.getElementById("toastBanner");
+      const msgEl = document.getElementById("toastMessage");
+      msgEl.textContent = message;
+
+      banner.className = "mx-3 mt-3 px-4 py-3 rounded-2xl text-xs font-semibold flex items-center justify-between shadow-sm border";
+      if (type === "success") {
+        banner.classList.add("bg-emerald-50", "text-emerald-800", "border-emerald-200");
+      } else if (type === "error") {
+        banner.classList.add("bg-rose-50", "text-rose-800", "border-rose-200");
+      } else {
+        banner.classList.add("bg-sky-50", "text-sky-800", "border-sky-200");
+      }
+      banner.classList.remove("hidden");
+    }
+
+    function hideToast() {
+      document.getElementById("toastBanner").classList.add("hidden");
+    }
+
+    // Parse Google Visualization Table with Exact Header Matching + Column Position Fallbacks
+    function parseGvizTable(parsed) {
+      if (!parsed || !parsed.table) return [];
+      const rawCols = parsed.table.cols || [];
+      const rawRows = parsed.table.rows || [];
+      if (rawRows.length === 0) return [];
+
+      let headers = rawCols.map(c => (c.label || "").trim().toLowerCase());
+      let startRow = 0;
+
+      const hasColLabels = headers.some(h => h.length > 0);
+      if (!hasColLabels && rawRows.length > 0) {
+        const firstCells = rawRows[0].c || [];
+        headers = firstCells.map(cell => (cell && cell.v !== null && cell.v !== undefined) ? String(cell.v).trim().toLowerCase() : "");
+        startRow = 1;
+      }
+
+      // Exact header match first, then substring fallback
+      const findColIdx = (exactNames, partialNames = []) => {
+        let idx = headers.findIndex(h => exactNames.includes(h));
+        if (idx === -1 && partialNames.length > 0) {
+          idx = headers.findIndex(h => partialNames.some(k => h.includes(k)));
+        }
+        return idx;
+      };
+
+      const idxBillId = 0; // Col A
+      const idxPeriod = findColIdx(["billing_month", "billing month", "period"], ["month", "period"]);
+      const idxCode   = findColIdx(["account_no", "account no", "account_id", "account"], ["account", "acct"]);
+      const idxName   = findColIdx(["full_name", "full name", "consumer_name", "name"], ["name", "consumer"]);
+      const idxDate   = findColIdx(["reading_date", "reading date", "bill_date", "date"], ["date"]);
+      const idxCurr   = findColIdx(["current_charge", "current charge", "current_bill"], ["current_charge", "charge"]);
+      const idxArr    = findColIdx(["arrears", "previous_arrears", "prev_balance"], ["arrear"]);
+      const idxAmtDue = findColIdx(["amount_due", "amount due", "total_due"], ["amount_due"]);
+      const idxStatus = findColIdx(["payment_status", "status"], ["status"]);
+      const idxBalDue = findColIdx(["balance_due", "balance due", "remaining_balance"], ["balance_due", "remaining_balance"]);
+
+      // Positional fallbacks matching your exact Readings_Bills sheet layout (Cols B..N)
+      const colPeriod = idxPeriod >= 0 ? idxPeriod : 1;   // Col B
+      const colCode   = idxCode   >= 0 ? idxCode   : 2;   // Col C
+      const colName   = idxName   >= 0 ? idxName   : 3;   // Col D
+      const colDate   = idxDate   >= 0 ? idxDate   : 4;   // Col E
+      const colCurr   = idxCurr   >= 0 ? idxCurr   : 8;   // Col I: Current_Charge
+      const colArr    = idxArr    >= 0 ? idxArr    : 9;   // Col J: Arrears
+      const colAmtDue = idxAmtDue >= 0 ? idxAmtDue : 10;  // Col K: Amount_Due
+      const colStatus = idxStatus >= 0 ? idxStatus : 11;  // Col L: Payment_Status
+      const colBalDue = idxBalDue >= 0 ? idxBalDue : 13;  // Col N: Balance_Due
+
+      const records = [];
+      for (let r = startRow; r < rawRows.length; r++) {
+        const cells = rawRows[r].c || [];
+        const val = (i) => (i >= 0 && cells[i] && cells[i].v !== null && cells[i].v !== undefined) ? cells[i].v : "";
+        const fmt = (i) => (i >= 0 && cells[i] && cells[i].f) ? cells[i].f : String(val(i));
+
+        const consumerName = String(val(colName) || "").trim();
+        if (!consumerName) continue;
+        if (["full_name", "full name", "consumer name", "consumer_name", "name"].includes(consumerName.toLowerCase())) continue;
+
+        const billId = String(val(idxBillId) || "").trim();
+        const currentBill = parseMoney(val(colCurr));
+        const previousArrears = parseMoney(val(colArr));
+        const rawBalVal = val(colBalDue);
+        const rawAmtDueVal = val(colAmtDue);
+
+        const totalDue = rawBalVal !== ""
+          ? parseMoney(rawBalVal)
+          : (rawAmtDueVal !== "" ? parseMoney(rawAmtDueVal) : (currentBill + previousArrears));
+
+        let status = String(val(colStatus)).toUpperCase().trim();
+        if (!status) {
+          status = totalDue <= 0 ? "PAID" : (previousArrears > 0 ? "PARTIAL" : "UNPAID");
+        }
+
+        records.push({
+          rowNumber: r + 1,
+          billId,
+          accountCode: String(val(colCode) || `ACC-${r + 1}`).trim(),
+          consumerName,
+          address: billId ? `Bill ID: ${billId}` : "—",
+          billingPeriod: String(fmt(colPeriod) || "Current").trim(),
+          billDate: String(fmt(colDate) || "—").trim(),
+          currentBill,
+          previousArrears,
+          totalDue,
+          status
+        });
+      }
+      return records;
+    }
+
+    // JSONP Fallback Loader for Google Sheets when fetch() is blocked by CORS
+    function fetchSheetViaJsonp(sheetName, gid) {
+      return new Promise((resolve, reject) => {
+        const callbackName = "gvizCb_" + Date.now() + "_" + Math.floor(Math.random() * 10000);
+        const script = document.createElement("script");
+        const timeout = setTimeout(() => {
+          cleanup();
+          reject(new Error("Google Sheets request timed out"));
+        }, 10000);
+
+        function cleanup() {
+          clearTimeout(timeout);
+          delete window[callbackName];
+          if (script.parentNode) script.parentNode.removeChild(script);
+        }
+
+        window[callbackName] = function (response) {
+          cleanup();
+          if (response && response.status === "error") {
+            reject(new Error((response.errors && response.errors[0] && response.errors[0].detailed_message) || "Sheet access error"));
+          } else {
+            resolve(response);
+          }
+        };
+
+        script.onerror = function () {
+          cleanup();
+          reject(new Error("Failed to load Google Sheet script"));
+        };
+
+        const targetParam = sheetName ? `sheet=${encodeURIComponent(sheetName)}` : `gid=${encodeURIComponent(gid)}`;
+        script.src = `https://docs.google.com/spreadsheets/d/${SPREADSHEET_ID}/gviz/tq?tqx=out:json;responseHandler:${callbackName}&${targetParam}`;
+        document.head.appendChild(script);
+      });
+    }
+
+    // Map Flexible Row Keys from Apps Script doGet Response
+    function normalizeAppsScriptRow(item, idx) {
+      const accountCode = String(
+        item.Account_No ?? item.accountCode ?? item.Account_ID ?? item.account_id ?? item.account_no ?? `ACC-${idx + 1}`
+      ).trim();
+
+      const consumerName = String(
+        item.Full_Name ?? item.consumerName ?? item.Consumer_Name ?? item.consumer_name ?? item.Name ?? "Unknown Consumer"
+      ).trim();
+
+      const billId = String(item.Bill_ID ?? item.billId ?? "").trim();
+
+      const address = String(
+        item.address ?? item.Address ?? item.Purok ?? (billId ? `Bill ID: ${billId}` : "—")
+      ).trim();
+
+      const billingPeriod = String(
+        item.Billing_Month ?? item.billingPeriod ?? item.Billing_Period ?? item.Period ?? "Current"
+      ).trim();
+
+      const billDate = String(
+        item.Reading_Date ?? item.billDate ?? item.reading_date ?? item.Billing_Date ?? item.Date ?? "—"
+      ).trim();
+
+      const currentBill = parseMoney(
+        item.Current_Charge ??
+        item.current_charge ??
+        item["Current Charge"] ??
+        item.currentBill ??
+        item.Current_Bill ??
+        0
+      );
+
+      const previousArrears = parseMoney(
+        item.Arrears ?? item.arrears ?? item.previousArrears ?? item.Previous_Arrears ?? 0
+      );
+
+      const rawTotal =
+        item.Balance_Due ??
+        item.balance_due ??
+        item.Remaining_Balance ??
+        item.remaining_balance ??
+        item.Amount_Due ??
+        item.amount_due ??
+        item.totalDue;
+
+      const totalDue = rawTotal !== undefined && rawTotal !== ""
+        ? parseMoney(rawTotal)
+        : (currentBill + previousArrears);
+
+      const status = String(
+        item.Payment_Status ?? item.payment_status ?? item.status ?? item.Status ??
+        (totalDue <= 0 ? "PAID" : (previousArrears > 0 ? "PARTIAL" : "UNPAID"))
+      ).toUpperCase().trim();
+
+      return {
+        rowNumber: Number(item._rowNumber || item.rowNumber || idx + 2),
+        billId,
+        accountCode,
+        consumerName,
+        address,
+        billingPeriod,
+        billDate,
+        currentBill,
+        previousArrears,
+        totalDue,
+        status
+      };
+    }
+
+    // Fetch Bills Directly from Apps Script (with GViz Fallback)
+    async function loadConsumers() {
+      const activeUrl = getActiveScriptUrl();
+      setConnectionStatus("loading", "Loading Bills...");
+      hideToast();
+
+      if (activeUrl) {
+        try {
+          const res = await fetch(activeUrl);
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const data = await res.json();
+          if (data && data.ok === false) {
+            throw new Error(data.error || "Apps Script returned an error");
+          }
+
+          const rawList = Array.isArray(data) ? data : (data.rows || data.consumers || []);
+          const normalizedList = rawList
+            .map((item, idx) => normalizeAppsScriptRow(item, idx))
+            .filter(item => item.consumerName && item.consumerName !== "Unknown Consumer");
+
+          consumers = getLatestBillsPerAccount(normalizedList);
+
+          document.getElementById("consumerCountBadge").textContent = `${consumers.length} latest bills`;
+          setConnectionStatus("synced", "Synced");
+          renderConsumerDropdown(consumers);
+
+          if (selectedConsumer) {
+            const refreshed = consumers.find(c => c.accountCode === selectedConsumer.accountCode);
+            if (refreshed) selectConsumer(refreshed);
+          }
+          return;
+        } catch (err) {
+          console.warn("Apps Script GET failed, falling back to GViz sheet read:", err);
+        }
+      }
+
+      // Direct GViz Read Fallback from "Readings_Bills" Tab
+      try {
+        let parsed = null;
+        const gvizUrl = `https://docs.google.com/spreadsheets/d/${SPREADSHEET_ID}/gviz/tq?tqx=out:json&sheet=${encodeURIComponent(SHEET_NAME)}&gid=${SHEET_GID}`;
+
+        try {
+          const response = await fetch(gvizUrl);
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          const rawText = await response.text();
+          const jsonMatch = rawText.match(/google\.visualization\.Query\.setResponse\(([\s\S]*?)\);/);
+          if (!jsonMatch) throw new Error("Invalid GViz response format");
+          parsed = JSON.parse(jsonMatch[1]);
+        } catch (fetchErr) {
+          parsed = await fetchSheetViaJsonp(SHEET_NAME, SHEET_GID);
+        }
+
+        if (parsed && parsed.status === "error") {
+          throw new Error((parsed.errors && parsed.errors[0] && parsed.errors[0].detailed_message) || "Sheet permission or tab error");
+        }
+
+        const allSheetRows = parseGvizTable(parsed);
+        consumers = getLatestBillsPerAccount(allSheetRows);
+        document.getElementById("consumerCountBadge").textContent = `${consumers.length} latest bills`;
+
+        if (consumers.length > 0) {
+          setConnectionStatus("synced", "Readings_Bills");
+          renderConsumerDropdown(consumers);
+
+          if (selectedConsumer) {
+            const refreshed = consumers.find(c => c.accountCode === selectedConsumer.accountCode);
+            if (refreshed) selectConsumer(refreshed);
+          }
+        } else {
+          setConnectionStatus("error", "0 Bills Found");
+          renderConsumerDropdown([]);
+          showToast(`Connected to "${SHEET_NAME}", but 0 bill rows were matched.`, "error");
+        }
+      } catch (sheetErr) {
+        console.error("Failed to fetch Readings_Bills:", sheetErr);
+        consumers = [];
+        document.getElementById("consumerCountBadge").textContent = "0 latest bills";
+        setConnectionStatus("error", "Sync Error");
+        renderConsumerDropdown([]);
+        showToast(`Could not load bills: ${sheetErr.message}`, "error");
+      }
+    }
+
+    // Consumer Search & Dropdown Rendering
+    function handleSearchInput() {
+      const query = (document.getElementById("consumerSearch").value || "").trim().toLowerCase();
+      const clearBtn = document.getElementById("clearSearchBtn");
+      clearBtn.classList.toggle("hidden", query.length === 0 && !selectedConsumer);
+
+      const filtered = consumers.filter(c =>
+        c.consumerName.toLowerCase().includes(query) ||
+        c.accountCode.toLowerCase().includes(query) ||
+        c.address.toLowerCase().includes(query)
+      );
+
+      renderConsumerDropdown(filtered);
+      showDropdown();
+    }
+
+    function showDropdown() {
+      if (consumers.length > 0) {
+        document.getElementById("consumerDropdown").classList.remove("hidden");
+      }
+    }
+
+    function hideDropdown() {
+      document.getElementById("consumerDropdown").classList.add("hidden");
+    }
+
+    function renderConsumerDropdown(list) {
+      const dropdown = document.getElementById("consumerDropdown");
+      if (!list || list.length === 0) {
+        dropdown.innerHTML = `<div class="p-4 text-xs text-slate-400 text-center">No matching consumer accounts found.</div>`;
+        return;
+      }
+
+      dropdown.innerHTML = list.map(c => {
+        const badgeClass =
+          c.status === "PAID"
+            ? "bg-emerald-100 text-emerald-700"
+            : c.status === "PARTIAL"
+            ? "bg-amber-100 text-amber-700"
+            : "bg-rose-100 text-rose-700";
+
+        return `
+          <button
+            type="button"
+            data-account="${escapeHtml(c.accountCode)}"
+            onclick="selectConsumerByCode(this.dataset.account)"
+            class="w-full text-left px-3.5 py-3 hover:bg-water-50 active:bg-water-100 transition flex items-center justify-between gap-2"
+          >
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5">
+                <span class="font-mono text-[11px] font-bold text-water-700">${escapeHtml(c.accountCode)}</span>
+                <span class="text-[10px] font-extrabold px-1.5 py-0.5 rounded-full ${badgeClass}">${escapeHtml(c.status)}</span>
+              </div>
+              <div class="text-xs font-bold text-slate-900 truncate mt-0.5">${escapeHtml(c.consumerName)}</div>
+              <div class="text-[11px] text-slate-500 truncate">${escapeHtml(c.billingPeriod)} • ${escapeHtml(c.billDate)}</div>
+            </div>
+            <div class="text-right shrink-0">
+              <span class="block text-[10px] text-slate-400">Latest Due</span>
+              <span class="font-mono text-xs font-extrabold text-slate-900">${formatPeso(c.totalDue)}</span>
+            </div>
+          </button>
+        `;
+      }).join("");
+    }
+
+    function selectConsumerByCode(accountCode) {
+      const found = consumers.find(c => c.accountCode === accountCode);
+      if (found) selectConsumer(found);
+    }
+
+    function selectConsumer(consumer) {
+      selectedConsumer = consumer;
+      document.getElementById("consumerSearch").value = `${consumer.accountCode} — ${consumer.consumerName}`;
+      document.getElementById("clearSearchBtn").classList.remove("hidden");
+      hideDropdown();
+
+      // Populate Summary Card
+      document.getElementById("summaryAccountCode").textContent = consumer.accountCode;
+      document.getElementById("summaryConsumerName").textContent = consumer.consumerName;
+      document.getElementById("summaryAddress").textContent = consumer.address;
+      document.getElementById("summaryBillPeriod").textContent = consumer.billingPeriod;
+      document.getElementById("summaryBillDate").textContent = `Reading Date: ${consumer.billDate}`;
+      document.getElementById("summaryCurrentBill").textContent = formatPeso(consumer.currentBill);
+      document.getElementById("summaryArrears").textContent = formatPeso(consumer.previousArrears);
+      document.getElementById("summaryTotalDue").textContent = formatPeso(consumer.totalDue);
+
+      const statusBadge = document.getElementById("summaryStatusBadge");
+      statusBadge.textContent = consumer.status;
+      statusBadge.className = "text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full";
+      if (consumer.status === "PAID") {
+        statusBadge.classList.add("bg-emerald-100", "text-emerald-700");
+      } else if (consumer.status === "PARTIAL") {
+        statusBadge.classList.add("bg-amber-100", "text-amber-700");
+      } else {
+        statusBadge.classList.add("bg-rose-100", "text-rose-700");
+      }
+
+      document.getElementById("balanceSummaryCard").classList.remove("hidden");
+      updatePaymentCalculations();
+    }
+
+    function clearSelectedConsumer() {
+      selectedConsumer = null;
+      document.getElementById("consumerSearch").value = "";
+      document.getElementById("clearSearchBtn").classList.add("hidden");
+      document.getElementById("balanceSummaryCard").classList.add("hidden");
+      clearPaymentAmount();
+      renderConsumerDropdown(consumers);
+    }
+
+    // Payment Entry & Live Calculations
+    function fillExactBalance() {
+      if (!selectedConsumer) {
+        showToast("Select a consumer account first.", "info");
+        return;
+      }
+      document.getElementById("paymentAmountInput").value = Number(selectedConsumer.totalDue || 0).toFixed(2);
+      updatePaymentCalculations();
+    }
+
+    function clearPaymentAmount() {
+      document.getElementById("paymentAmountInput").value = "";
+      updatePaymentCalculations();
+    }
+
+    function updatePaymentCalculations() {
+      const amountInput = document.getElementById("paymentAmountInput");
+      const paid = parseFloat(amountInput.value) || 0;
+      const totalDue = selectedConsumer ? (Number(selectedConsumer.totalDue) || 0) : 0;
+
+      const remaining = Math.max(0, totalDue - paid);
+      const changeDue = Math.max(0, paid - totalDue);
+
+      document.getElementById("calcRemainingBalance").textContent = formatPeso(remaining);
+      document.getElementById("calcChangeDue").textContent = formatPeso(changeDue);
+
+      const statusPill = document.getElementById("calcResultStatus");
+      const submitBtn = document.getElementById("postPaymentBtn");
+
+      statusPill.className = "text-[11px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full";
+
+      if (!selectedConsumer || paid <= 0) {
+        statusPill.textContent = "AWAITING AMOUNT";
+        statusPill.classList.add("bg-slate-200", "text-slate-600");
+        submitBtn.disabled = true;
+        return;
+      }
+
+      if (remaining <= 0.009) {
+        statusPill.textContent = "PAID IN FULL";
+        statusPill.classList.add("bg-emerald-100", "text-emerald-700");
+      } else {
+        statusPill.textContent = "PARTIAL PAYMENT";
+        statusPill.classList.add("bg-amber-100", "text-amber-700");
+      }
+
+      submitBtn.disabled = isSubmitting;
+    }
+
+    // Submit & Record Payment
+    async function submitPayment() {
+      if (!selectedConsumer || isSubmitting) return;
+
+      const amountPaid = parseFloat(document.getElementById("paymentAmountInput").value) || 0;
+      if (amountPaid <= 0) {
+        showToast("Please enter a valid payment amount.", "error");
+        return;
+      }
+
+      const totalDue = Number(selectedConsumer.totalDue) || 0;
+      const appliedAmount = Math.min(amountPaid, totalDue);
+      const remainingBalance = Math.max(0, Number((totalDue - appliedAmount).toFixed(2)));
+      const changeDue = Math.max(0, Number((amountPaid - totalDue).toFixed(2)));
+      const newStatus = remainingBalance <= 0.009 ? "PAID" : "PARTIAL";
+
+      const paymentDate = document.getElementById("paymentDateInput").value || new Date().toISOString().split("T")[0];
+      const paymentMethod = document.getElementById("paymentMethodInput").value || "Cash";
+      const referenceNo = (document.getElementById("referenceNoInput").value || "").trim();
+      const collector = localStorage.getItem(STORAGE_KEY_COLLECTOR) || "Cashier 01";
+      const txnId = "TXN-" + Date.now().toString().slice(-6);
+
+      const record = {
+        action: "recordPayment",
+        rowNumber: selectedConsumer.rowNumber || 0,
+        billId: selectedConsumer.billId || "",
+        txnId,
+        receiptNo: referenceNo || txnId,
+        accountId: selectedConsumer.accountCode,
+        accountCode: selectedConsumer.accountCode,
+        consumerName: selectedConsumer.consumerName,
+        billingPeriod: selectedConsumer.billingPeriod,
+        previousBalance: totalDue,
+        totalDue,
+        amountPaid: appliedAmount,
+        tenderedAmount: amountPaid,
+        appliedAmount,
+        changeDue,
+        remainingBalance,
+        status: newStatus,
+        paymentDate,
+        paymentMethod,
+        referenceNo,
+        collector
+      };
+
+      isSubmitting = true;
+      const btn = document.getElementById("postPaymentBtn");
+      const btnText = document.getElementById("postPaymentBtnText");
+      btn.disabled = true;
+      btnText.textContent = "POSTING PAYMENT...";
+
+      let syncNote = "Synced to Google Sheets Ledger";
+
+      try {
+        const activeUrl = getActiveScriptUrl();
+        if (activeUrl) {
+          const res = await fetch(activeUrl, {
+            method: "POST",
+            headers: { "Content-Type": "text/plain;charset=utf-8" },
+            body: JSON.stringify(record)
+          });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const result = await res.json();
+          if (result && (result.ok === false || result.success === false)) {
+            throw new Error(result.error || "Apps Script rejected payment");
+          }
+          setConnectionStatus("synced", "Synced");
+        } else {
+          syncNote = "Recorded Locally (Set SCRIPT_URL to sync writes to Sheet)";
+        }
+
+        // Update local consumer cache
+        selectedConsumer.totalDue = remainingBalance;
+        selectedConsumer.status = newStatus;
+        if (remainingBalance === 0) {
+          selectedConsumer.previousArrears = 0;
+          selectedConsumer.currentBill = 0;
+        }
+
+        // Add to session log
+        sessionPayments.unshift(record);
+        renderSessionLog();
+
+        // Populate & Show Thermal Receipt Modal
+        populateReceiptModal(record, syncNote);
+        document.getElementById("receiptModal").classList.remove("hidden");
+      } catch (err) {
+        console.error("Payment submission error:", err);
+        setConnectionStatus("error", "Sync Error");
+        showToast("Error posting payment: " + err.message, "error");
+      } finally {
+        isSubmitting = false;
+        btnText.textContent = "POST PAYMENT";
+        updatePaymentCalculations();
+      }
+    }
+
+    function populateReceiptModal(rec, syncNote) {
+      document.getElementById("modalSyncNote").textContent = syncNote;
+      document.getElementById("rcptTxnId").textContent = `TXN: #${rec.txnId}`;
+      document.getElementById("rcptDate").textContent = rec.paymentDate;
+      document.getElementById("rcptAcct").textContent = rec.accountCode;
+      document.getElementById("rcptName").textContent = rec.consumerName;
+      document.getElementById("rcptPeriod").textContent = rec.billingPeriod;
+      document.getElementById("rcptTotalDue").textContent = formatPeso(rec.totalDue);
+      document.getElementById("rcptAmountPaid").textContent = formatPeso(rec.tenderedAmount);
+      document.getElementById("rcptChange").textContent = formatPeso(rec.changeDue);
+      document.getElementById("rcptRemaining").textContent = formatPeso(rec.remainingBalance);
+      document.getElementById("rcptStatus").textContent = rec.status;
+      document.getElementById("rcptMethod").textContent = rec.paymentMethod;
+      document.getElementById("rcptRef").textContent = rec.referenceNo || "—";
+      document.getElementById("rcptCollector").textContent = rec.collector;
+    }
+
+    function closeModalAndReset() {
+      document.getElementById("receiptModal").classList.add("hidden");
+      document.getElementById("referenceNoInput").value = "";
+      clearSelectedConsumer();
+    }
+
+    function renderSessionLog() {
+      const container = document.getElementById("sessionLogList");
+      const badge = document.getElementById("sessionTotalBadge");
+
+      const totalCollected = sessionPayments.reduce((sum, p) => sum + (Number(p.appliedAmount) || 0), 0);
+      badge.textContent = `Total: ${formatPeso(totalCollected)}`;
+
+      if (sessionPayments.length === 0) {
+        container.innerHTML = `<p class="text-xs text-slate-400 text-center py-4">No payments posted in this session yet.</p>`;
+        return;
+      }
+
+      container.innerHTML = sessionPayments.map(p => `
+        <div class="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 border border-slate-200/70 text-xs">
+          <div class="min-w-0">
+            <div class="font-bold text-slate-900 truncate">${escapeHtml(p.consumerName)}</div>
+            <div class="text-[11px] text-slate-500 font-mono">${escapeHtml(p.accountCode)} • ${escapeHtml(p.paymentMethod)}</div>
+          </div>
+          <div class="text-right shrink-0">
+            <div class="font-mono font-extrabold text-emerald-700">${formatPeso(p.appliedAmount)}</div>
+            <div class="text-[10px] font-bold text-slate-400">${escapeHtml(p.status)}</div>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;");
+    }
+
+    // Close dropdown on outside click
+    document.addEventListener("click", function (e) {
+      const searchEl = document.getElementById("consumerSearch");
+      const dropdownEl = document.getElementById("consumerDropdown");
+      if (searchEl && dropdownEl && !searchEl.contains(e.target) && !dropdownEl.contains(e.target)) {
+        hideDropdown();
+      }
+    });
+
+    // Initialize Application on Load
+    window.addEventListener("DOMContentLoaded", function () {
+      const today = new Date().toISOString().split("T")[0];
+      const dateInput = document.getElementById("paymentDateInput");
+      if (dateInput) dateInput.value = today;
+
+      const savedCollector = localStorage.getItem(STORAGE_KEY_COLLECTOR) || "Cashier 01";
+      const collectorInput = document.getElementById("collectorInput");
+      const activeCollectorLabel = document.getElementById("activeCollectorLabel");
+      if (collectorInput) collectorInput.value = savedCollector;
+      if (activeCollectorLabel) activeCollectorLabel.textContent = savedCollector;
+
+      checkAuthState();
+    });
+  </script>
+</body>
+</html>

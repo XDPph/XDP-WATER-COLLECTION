@@ -547,7 +547,7 @@
           </svg>
         </div>
         <h3 class="font-extrabold text-base tracking-tight">Payment Recorded!</h3>
-        <p id="modalSyncNote" class="text-xs text-emerald-100 mt-0.5">Synced to Dalcon Waterworks Ledger</p>
+        <p id="modalSyncNote" class="text-xs text-emerald-100 mt-0.5">Synced to Sheet2 Ledger</p>
       </div>
 
       <!-- Printable 57mm Receipt Preview -->
@@ -651,6 +651,9 @@
       PRIMARY_SHEET_NAME: "Readings_Bills",
       PRIMARY_SHEET_GID: "1014879568",
       FALLBACK_SHEET_NAME: "BILLS",
+      TARGET_LOG_SPREADSHEET_ID: "19_3Uyk0YNYJcrSmxCrFOxL5fDLlBXbEp1VWTlnjYnAE",
+      TARGET_LOG_SHEET_NAME: "Sheet2",
+      TARGET_LOG_SHEET_GID: "2041398098",
       SCRIPT_URL: "https://script.google.com/macros/s/AKfycbyvaGbcb4XGstIqv4GQ_mpbFpLv8RhLG4xUTT5XIegwk2MIbDyKGRdcA7h2TCIgXlYK/exec",
       ADMIN_PASSCODE: "052140",
       STORAGE_KEY_COLLECTOR: "dalcon_collector_name",
@@ -1021,7 +1024,41 @@
       return records;
     }
 
-    function fetchSheetViaJsonp(sheetName, gid = "") {
+    function parseGvizHistoryTable(parsed) {
+      if (!parsed || !parsed.table) return [];
+      const rawCols = parsed.table.cols || [];
+      const rawRows = parsed.table.rows || [];
+      if (rawRows.length === 0) return [];
+
+      let headers = rawCols.map(c => (c.label || "").trim().toLowerCase());
+      let startRow = 0;
+
+      if (!headers.some(h => h.length > 0) && rawRows.length > 0) {
+        const firstCells = rawRows[0].c || [];
+        headers = firstCells.map(cell =>
+          cell && cell.v !== null && cell.v !== undefined ? String(cell.v).trim().toLowerCase() : ""
+        );
+        startRow = 1;
+      }
+
+      const out = [];
+      for (let r = startRow; r < rawRows.length; r++) {
+        const cells = rawRows[r].c || [];
+        const obj = { _rowNumber: r + 1 };
+        let hasValue = false;
+        for (let c = 0; c < headers.length; c++) {
+          const key = headers[c] || `col_${c + 1}`;
+          const cell = cells[c];
+          const val = cell ? (cell.f || (cell.v !== null && cell.v !== undefined ? cell.v : "")) : "";
+          obj[key] = val;
+          if (val !== "") hasValue = true;
+        }
+        if (hasValue) out.push(normalizeHistoryRecord(obj, r));
+      }
+      return out;
+    }
+
+    function fetchSheetViaJsonp(spreadsheetId, sheetName, gid = "") {
       return new Promise((resolve, reject) => {
         const callbackName = "gvizCb_" + Date.now() + "_" + Math.floor(Math.random() * 10000);
         const script = document.createElement("script");
@@ -1053,16 +1090,16 @@
         const queryParts = [`tqx=out:json;responseHandler:${callbackName}`];
         if (sheetName) queryParts.push(`sheet=${encodeURIComponent(sheetName)}`);
         if (gid) queryParts.push(`gid=${encodeURIComponent(gid)}`);
-        script.src = `https://docs.google.com/spreadsheets/d/${CONFIG.SPREADSHEET_ID}/gviz/tq?${queryParts.join("&")}`;
+        script.src = `https://docs.google.com/spreadsheets/d/${spreadsheetId}/gviz/tq?${queryParts.join("&")}`;
         document.head.appendChild(script);
       });
     }
 
-    async function readSheetTab(sheetName, gid = "") {
+    async function readSheetTab(sheetName, gid = "", spreadsheetId = CONFIG.SPREADSHEET_ID) {
       const queryParts = ["tqx=out:json"];
       if (sheetName) queryParts.push(`sheet=${encodeURIComponent(sheetName)}`);
       if (gid) queryParts.push(`gid=${encodeURIComponent(gid)}`);
-      const gvizUrl = `https://docs.google.com/spreadsheets/d/${CONFIG.SPREADSHEET_ID}/gviz/tq?${queryParts.join("&")}`;
+      const gvizUrl = `https://docs.google.com/spreadsheets/d/${spreadsheetId}/gviz/tq?${queryParts.join("&")}`;
 
       try {
         const response = await fetch(gvizUrl);
@@ -1072,7 +1109,7 @@
         if (!jsonMatch) throw new Error("Invalid GViz response format");
         return JSON.parse(jsonMatch[1]);
       } catch (_) {
-        return await fetchSheetViaJsonp(sheetName, gid);
+        return await fetchSheetViaJsonp(spreadsheetId, sheetName, gid);
       }
     }
 
@@ -1147,26 +1184,43 @@
 
     function normalizeHistoryRecord(item, idx) {
       const amount = parseMoney(
-        item.appliedAmount ?? item.amountPaid ?? item.Amount_Paid ?? item.tenderedAmount ?? item.amount ?? 0
+        item.appliedAmount ?? item.amountPaid ?? item.Amount_Paid ?? item.amount_paid ?? item.tenderedAmount ?? item.amount ?? 0
       );
       const dateStr = String(
-        item.paymentDate ?? item.Payment_Date ?? item.date ?? item.Date ?? item.timestamp ?? ""
+        item.paymentDate ?? item.Payment_Date ?? item.payment_date ?? item.date ?? item.Date ?? item.timestamp ?? ""
       ).trim();
-      const recordedAt = Number(item.recordedAt) || parseReadingTimestamp(dateStr) || (idx + 1);
+      const tsRaw = String(item.Timestamp ?? item.timestamp ?? "").trim();
+      const recordedAt = Number(item.recordedAt) || parseReadingTimestamp(tsRaw) || parseReadingTimestamp(dateStr) || (idx + 1);
 
       return {
-        txnId: String(item.txnId ?? item.TXN_ID ?? item.receiptNo ?? `TXN-${idx + 1}`).trim(),
-        accountCode: String(item.accountCode ?? item.Account_No ?? item.accountId ?? "—").trim(),
-        consumerName: String(item.consumerName ?? item.Full_Name ?? item.Name ?? "Consumer").trim(),
-        billingPeriod: String(item.billingPeriod ?? item.Billing_Month ?? item.period ?? "Current").trim(),
+        txnId: String(item.txnId ?? item.TXN_ID ?? item.txn_id ?? item.receiptNo ?? `TXN-${idx + 1}`).trim(),
+        accountCode: String(item.accountCode ?? item.Account_No ?? item.account_no ?? item.accountId ?? "—").trim(),
+        consumerName: String(item.consumerName ?? item.Full_Name ?? item.full_name ?? item.Name ?? "Consumer").trim(),
+        billingPeriod: String(item.billingPeriod ?? item.Billing_Month ?? item.billing_month ?? item.period ?? "Current").trim(),
         appliedAmount: amount,
         paymentDate: dateStr || getLocalTodayIso(),
-        paymentMethod: String(item.paymentMethod ?? item.Payment_Method ?? item.method ?? "Cash").trim(),
-        referenceNo: String(item.referenceNo ?? item.OR_Number ?? item.receiptNo ?? "").trim(),
-        collector: String(item.collector ?? item.Cashier ?? "Cashier 01").trim(),
-        status: String(item.status ?? item.Payment_Status ?? "PAID").toUpperCase().trim(),
+        paymentMethod: String(item.paymentMethod ?? item.Payment_Method ?? item.payment_method ?? item.method ?? "Cash").trim(),
+        referenceNo: String(item.referenceNo ?? item.OR_Number ?? item.or_number ?? item.receiptNo ?? "").trim(),
+        collector: String(item.collector ?? item.Cashier ?? item.cashier ?? "Cashier 01").trim(),
+        status: String(item.status ?? item.Payment_Status ?? item.payment_status ?? "PAID").toUpperCase().trim(),
         recordedAt
       };
+    }
+
+    async function loadRemoteSheet2History() {
+      try {
+        const logParsed = await readSheetTab(
+          CONFIG.TARGET_LOG_SHEET_NAME,
+          CONFIG.TARGET_LOG_SHEET_GID,
+          CONFIG.TARGET_LOG_SPREADSHEET_ID
+        );
+        const historyRows = parseGvizHistoryTable(logParsed);
+        if (historyRows.length > 0) {
+          state.remoteHistory = historyRows;
+        }
+      } catch (_) {
+        // Ignore if Sheet2 is currently empty or private to Apps Script
+      }
     }
 
     async function loadConsumers() {
@@ -1187,6 +1241,10 @@
             ? data.payments
             : (Array.isArray(data.history) ? data.history : []);
           state.remoteHistory = rawHistory.map((item, idx) => normalizeHistoryRecord(item, idx));
+
+          if (state.remoteHistory.length === 0) {
+            await loadRemoteSheet2History();
+          }
 
           const rawList = Array.isArray(data) ? data : (data.rows || data.consumers || []);
           const normalizedList = rawList
@@ -1213,7 +1271,7 @@
       }
 
       try {
-        const parsed = await readSheetTab(CONFIG.PRIMARY_SHEET_NAME, CONFIG.PRIMARY_SHEET_GID);
+        const parsed = await readSheetTab(CONFIG.PRIMARY_SHEET_NAME, CONFIG.PRIMARY_SHEET_GID, CONFIG.SPREADSHEET_ID);
         if (parsed && parsed.status === "error") {
           throw new Error((parsed.errors && parsed.errors[0] && parsed.errors[0].detailed_message) || "Sheet permission or tab error");
         }
@@ -1223,7 +1281,7 @@
 
         if (allSheetRows.length === 0 && CONFIG.FALLBACK_SHEET_NAME) {
           try {
-            const fallbackParsed = await readSheetTab(CONFIG.FALLBACK_SHEET_NAME, "");
+            const fallbackParsed = await readSheetTab(CONFIG.FALLBACK_SHEET_NAME, "", CONFIG.SPREADSHEET_ID);
             if (fallbackParsed && fallbackParsed.status !== "error") {
               const fallbackRows = parseGvizTable(fallbackParsed);
               if (fallbackRows.length > 0) {
@@ -1235,6 +1293,8 @@
             // Ignore fallback error if primary tab has no rows
           }
         }
+
+        await loadRemoteSheet2History();
 
         state.consumers = getLatestBillsPerAccount(allSheetRows);
         document.getElementById("consumerCountBadge").textContent = `${state.consumers.length} unpaid bills`;
@@ -1509,6 +1569,9 @@
 
       const record = {
         action: "recordPayment",
+        targetSpreadsheetId: CONFIG.TARGET_LOG_SPREADSHEET_ID,
+        targetSheetName: CONFIG.TARGET_LOG_SHEET_NAME,
+        targetSheetGid: CONFIG.TARGET_LOG_SHEET_GID,
         rowNumber: consumer.rowNumber || 0,
         billId: consumer.billId || "",
         txnId,
@@ -1538,7 +1601,7 @@
       btn.disabled = true;
       btnText.textContent = "POSTING PAYMENT...";
 
-      let syncNote = "Synced to Google Sheets Ledger";
+      let syncNote = `Recorded to ${CONFIG.TARGET_LOG_SHEET_NAME} Ledger`;
 
       try {
         const activeUrl = getActiveScriptUrl();
@@ -1555,7 +1618,7 @@
           }
           setConnectionStatus("synced", "Synced");
         } else {
-          syncNote = "Recorded Locally (Set SCRIPT_URL to sync writes to Sheet)";
+          syncNote = "Recorded Locally (Set SCRIPT_URL to sync writes to Sheet2)";
         }
 
         consumer.totalDue = remainingBalance;

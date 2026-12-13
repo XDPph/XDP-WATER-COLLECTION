@@ -955,4 +955,744 @@
       const idxName   = findColIdx(["full_name", "full name", "consumer_name", "name"], ["name", "consumer"]);
       const idxDate   = findColIdx(["reading_date", "reading date", "bill_date", "date"], ["date"]);
       const idxCurr   = findColIdx(["current_charge", "current charge", "current_bill"], ["current_charge", "charge"]);
-      const idxArr    = findColIdx(["arrears", "previous_arrears
+      const idxArr    = findColIdx(["arrears", "previous_arrears", "prev_balance"], ["arrear"]);
+      const idxAmtDue = findColIdx(["amount_due", "amount due", "total_due"], ["amount_due"]);
+      const idxStatus = findColIdx(["payment_status", "status"], ["status"]);
+      const idxBalDue = findColIdx(["balance_due", "balance due", "remaining_balance"], ["balance_due", "remaining_balance"]);
+
+      const colBillId = idxBillId >= 0 ? idxBillId : 0;
+      const colPeriod = idxPeriod >= 0 ? idxPeriod : 1;
+      const colCode   = idxCode   >= 0 ? idxCode   : 2;
+      const colName   = idxName   >= 0 ? idxName   : 3;
+      const colDate   = idxDate   >= 0 ? idxDate   : 4;
+      const colCurr   = idxCurr   >= 0 ? idxCurr   : 8;
+      const colArr    = idxArr    >= 0 ? idxArr    : 9;
+      const colAmtDue = idxAmtDue >= 0 ? idxAmtDue : 10;
+      const colStatus = idxStatus >= 0 ? idxStatus : 11;
+      const colBalDue = idxBalDue >= 0 ? idxBalDue : 13;
+
+      const records = [];
+      for (let r = startRow; r < rawRows.length; r++) {
+        const cells = rawRows[r].c || [];
+        const val = (i) => (i >= 0 && cells[i] && cells[i].v !== null && cells[i].v !== undefined) ? cells[i].v : "";
+        const fmt = (i) => (i >= 0 && cells[i] && cells[i].f) ? cells[i].f : String(val(i));
+
+        const consumerName = String(val(colName) || "").trim();
+        if (!consumerName || consumerName === "0") continue;
+        if (["full_name", "full name", "consumer name", "consumer_name", "name"].includes(consumerName.toLowerCase())) {
+          continue;
+        }
+
+        const billId = String(val(colBillId) || "").trim();
+        const currentBill = parseMoney(val(colCurr));
+        const previousArrears = parseMoney(val(colArr));
+        const rawBalVal = val(colBalDue);
+        const rawAmtDueVal = val(colAmtDue);
+
+        const totalDue = rawBalVal !== ""
+          ? parseMoney(rawBalVal)
+          : (rawAmtDueVal !== "" ? parseMoney(rawAmtDueVal) : (currentBill + previousArrears));
+
+        let status = String(val(colStatus)).toUpperCase().trim();
+        if (!status) {
+          status = totalDue <= 0 ? "PAID" : (previousArrears > 0 ? "PARTIAL" : "UNPAID");
+        }
+
+        records.push({
+          rowNumber: r + 1,
+          billId,
+          accountCode: String(val(colCode) || `ACC-${r + 1}`).trim(),
+          consumerName,
+          address: billId ? `Bill ID: ${billId}` : "—",
+          billingPeriod: String(fmt(colPeriod) || "Current").trim(),
+          billDate: String(fmt(colDate) || "—").trim(),
+          currentBill,
+          previousArrears,
+          totalDue,
+          status
+        });
+      }
+      return records;
+    }
+
+    function fetchSheetViaJsonp(sheetName, gid = "") {
+      return new Promise((resolve, reject) => {
+        const callbackName = "gvizCb_" + Date.now() + "_" + Math.floor(Math.random() * 10000);
+        const script = document.createElement("script");
+        const timeout = setTimeout(() => {
+          cleanup();
+          reject(new Error("Google Sheets request timed out"));
+        }, 10000);
+
+        function cleanup() {
+          clearTimeout(timeout);
+          delete window[callbackName];
+          if (script.parentNode) script.parentNode.removeChild(script);
+        }
+
+        window[callbackName] = function (response) {
+          cleanup();
+          if (response && response.status === "error") {
+            reject(new Error((response.errors && response.errors[0] && response.errors[0].detailed_message) || "Sheet access error"));
+          } else {
+            resolve(response);
+          }
+        };
+
+        script.onerror = function () {
+          cleanup();
+          reject(new Error("Failed to load Google Sheet script"));
+        };
+
+        const queryParts = [`tqx=out:json;responseHandler:${callbackName}`];
+        if (sheetName) queryParts.push(`sheet=${encodeURIComponent(sheetName)}`);
+        if (gid) queryParts.push(`gid=${encodeURIComponent(gid)}`);
+        script.src = `https://docs.google.com/spreadsheets/d/${CONFIG.SPREADSHEET_ID}/gviz/tq?${queryParts.join("&")}`;
+        document.head.appendChild(script);
+      });
+    }
+
+    async function readSheetTab(sheetName, gid = "") {
+      const queryParts = ["tqx=out:json"];
+      if (sheetName) queryParts.push(`sheet=${encodeURIComponent(sheetName)}`);
+      if (gid) queryParts.push(`gid=${encodeURIComponent(gid)}`);
+      const gvizUrl = `https://docs.google.com/spreadsheets/d/${CONFIG.SPREADSHEET_ID}/gviz/tq?${queryParts.join("&")}`;
+
+      try {
+        const response = await fetch(gvizUrl);
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const rawText = await response.text();
+        const jsonMatch = rawText.match(/google\.visualization\.Query\.setResponse\(([\s\S]*?)\);/);
+        if (!jsonMatch) throw new Error("Invalid GViz response format");
+        return JSON.parse(jsonMatch[1]);
+      } catch (_) {
+        return await fetchSheetViaJsonp(sheetName, gid);
+      }
+    }
+
+    function normalizeAppsScriptRow(item, idx) {
+      const accountCode = String(
+        item.Account_No ?? item.accountCode ?? item.Account_ID ?? item.account_id ?? item.account_no ?? `ACC-${idx + 1}`
+      ).trim();
+
+      const consumerName = String(
+        item.Full_Name ?? item.consumerName ?? item.Consumer_Name ?? item.consumer_name ?? item.Name ?? "Unknown Consumer"
+      ).trim();
+
+      const billId = String(item.Bill_ID ?? item.Bill_No ?? item.billId ?? "").trim();
+
+      const address = String(
+        item.address ?? item.Address ?? item.Purok ?? item.Purok_Address ?? (billId ? `Bill ID: ${billId}` : "—")
+      ).trim();
+
+      const billingPeriod = String(
+        item.Billing_Month ?? item.billingPeriod ?? item.Billing_Period ?? item.Period ?? "Current"
+      ).trim();
+
+      const billDate = String(
+        item.Reading_Date ?? item.billDate ?? item.reading_date ?? item.Billing_Date ?? item.Date ?? "—"
+      ).trim();
+
+      const currentBill = parseMoney(
+        item.Current_Charge ??
+        item.current_charge ??
+        item["Current Charge"] ??
+        item.currentBill ??
+        item.Current_Bill ??
+        0
+      );
+
+      const previousArrears = parseMoney(
+        item.Arrears ?? item.arrears ?? item.previousArrears ?? item.Previous_Arrears ?? 0
+      );
+
+      const rawTotal =
+        item.Balance_Due ??
+        item.balance_due ??
+        item.Remaining_Balance ??
+        item.remaining_balance ??
+        item.Amount_Due ??
+        item.amount_due ??
+        item.totalDue;
+
+      const totalDue = rawTotal !== undefined && rawTotal !== ""
+        ? parseMoney(rawTotal)
+        : (currentBill + previousArrears);
+
+      const status = String(
+        item.Payment_Status ?? item.payment_status ?? item.status ?? item.Status ??
+        (totalDue <= 0 ? "PAID" : (previousArrears > 0 ? "PARTIAL" : "UNPAID"))
+      ).toUpperCase().trim();
+
+      return {
+        rowNumber: Number(item._rowNumber || item.rowNumber || idx + 2),
+        billId,
+        accountCode,
+        consumerName,
+        address,
+        billingPeriod,
+        billDate,
+        currentBill,
+        previousArrears,
+        totalDue,
+        status
+      };
+    }
+
+    function normalizeHistoryRecord(item, idx) {
+      const amount = parseMoney(
+        item.appliedAmount ?? item.amountPaid ?? item.Amount_Paid ?? item.tenderedAmount ?? item.amount ?? 0
+      );
+      const dateStr = String(
+        item.paymentDate ?? item.Payment_Date ?? item.date ?? item.Date ?? item.timestamp ?? ""
+      ).trim();
+      const recordedAt = Number(item.recordedAt) || parseReadingTimestamp(dateStr) || (idx + 1);
+
+      return {
+        txnId: String(item.txnId ?? item.TXN_ID ?? item.receiptNo ?? `TXN-${idx + 1}`).trim(),
+        accountCode: String(item.accountCode ?? item.Account_No ?? item.accountId ?? "—").trim(),
+        consumerName: String(item.consumerName ?? item.Full_Name ?? item.Name ?? "Consumer").trim(),
+        billingPeriod: String(item.billingPeriod ?? item.Billing_Month ?? item.period ?? "Current").trim(),
+        appliedAmount: amount,
+        paymentDate: dateStr || getLocalTodayIso(),
+        paymentMethod: String(item.paymentMethod ?? item.Payment_Method ?? item.method ?? "Cash").trim(),
+        referenceNo: String(item.referenceNo ?? item.OR_Number ?? item.receiptNo ?? "").trim(),
+        collector: String(item.collector ?? item.Cashier ?? "Cashier 01").trim(),
+        status: String(item.status ?? item.Payment_Status ?? "PAID").toUpperCase().trim(),
+        recordedAt
+      };
+    }
+
+    async function loadConsumers() {
+      const activeUrl = getActiveScriptUrl();
+      setConnectionStatus("loading", "Loading Bills...");
+      hideToast();
+
+      if (activeUrl) {
+        try {
+          const res = await fetch(activeUrl);
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const data = await res.json();
+          if (data && data.ok === false) {
+            throw new Error(data.error || "Apps Script returned an error");
+          }
+
+          const rawHistory = Array.isArray(data.payments)
+            ? data.payments
+            : (Array.isArray(data.history) ? data.history : []);
+          state.remoteHistory = rawHistory.map((item, idx) => normalizeHistoryRecord(item, idx));
+          updatePaymentHistoryBadge();
+
+          const rawList = Array.isArray(data) ? data : (data.rows || data.consumers || []);
+          const normalizedList = rawList
+            .map((item, idx) => normalizeAppsScriptRow(item, idx))
+            .filter(item => item.consumerName && item.consumerName !== "Unknown Consumer" && item.consumerName !== "0");
+
+          state.consumers = getLatestBillsPerAccount(normalizedList);
+          document.getElementById("consumerCountBadge").textContent = `${state.consumers.length} latest bills`;
+          setConnectionStatus("synced", "Synced");
+          renderConsumerDropdown(state.consumers);
+
+          if (state.selectedConsumer) {
+            const refreshed = state.consumers.find(c => c.accountCode === state.selectedConsumer.accountCode);
+            if (refreshed) selectConsumer(refreshed);
+          }
+          return;
+        } catch (err) {
+          console.warn("Apps Script GET failed, falling back to GViz sheet read:", err);
+        }
+      }
+
+      try {
+        const parsed = await readSheetTab(CONFIG.PRIMARY_SHEET_NAME, CONFIG.PRIMARY_SHEET_GID);
+        if (parsed && parsed.status === "error") {
+          throw new Error((parsed.errors && parsed.errors[0] && parsed.errors[0].detailed_message) || "Sheet permission or tab error");
+        }
+
+        let allSheetRows = parseGvizTable(parsed);
+        let activeTabLabel = CONFIG.PRIMARY_SHEET_NAME;
+
+        if (allSheetRows.length === 0 && CONFIG.FALLBACK_SHEET_NAME) {
+          try {
+            const fallbackParsed = await readSheetTab(CONFIG.FALLBACK_SHEET_NAME, "");
+            if (fallbackParsed && fallbackParsed.status !== "error") {
+              const fallbackRows = parseGvizTable(fallbackParsed);
+              if (fallbackRows.length > 0) {
+                allSheetRows = fallbackRows;
+                activeTabLabel = CONFIG.FALLBACK_SHEET_NAME;
+              }
+            }
+          } catch (_) {
+            // Ignore fallback error if primary tab has no rows
+          }
+        }
+
+        state.consumers = getLatestBillsPerAccount(allSheetRows);
+        document.getElementById("consumerCountBadge").textContent = `${state.consumers.length} latest bills`;
+        updatePaymentHistoryBadge();
+
+        if (state.consumers.length > 0) {
+          setConnectionStatus("synced", activeTabLabel);
+          renderConsumerDropdown(state.consumers);
+
+          if (state.selectedConsumer) {
+            const refreshed = state.consumers.find(c => c.accountCode === state.selectedConsumer.accountCode);
+            if (refreshed) selectConsumer(refreshed);
+          }
+        } else {
+          setConnectionStatus("error", "0 Bills Found");
+          renderConsumerDropdown([]);
+          showToast(`Connected to "${CONFIG.PRIMARY_SHEET_NAME}", but 0 bill rows were matched.`, "error");
+        }
+      } catch (sheetErr) {
+        console.error("Failed to fetch sheet data:", sheetErr);
+        state.consumers = [];
+        document.getElementById("consumerCountBadge").textContent = "0 latest bills";
+        setConnectionStatus("error", "Sync Error");
+        renderConsumerDropdown([]);
+        showToast(`Could not load bills: ${sheetErr.message}`, "error");
+      }
+    }
+
+    /**
+     * ========================================================================
+     * CONSUMER SEARCH, SELECTION & ACCOUNT SUMMARY RENDERING
+     * ========================================================================
+     */
+    function handleSearchInput() {
+      const query = (document.getElementById("consumerSearch").value || "").trim().toLowerCase();
+      const clearBtn = document.getElementById("clearSearchBtn");
+      clearBtn.classList.toggle("hidden", query.length === 0 && !state.selectedConsumer);
+
+      const filtered = state.consumers.filter(c =>
+        c.consumerName.toLowerCase().includes(query) ||
+        c.accountCode.toLowerCase().includes(query) ||
+        c.address.toLowerCase().includes(query)
+      );
+
+      renderConsumerDropdown(filtered);
+      showDropdown();
+    }
+
+    function showDropdown() {
+      if (state.consumers.length > 0) {
+        document.getElementById("consumerDropdown").classList.remove("hidden");
+      }
+    }
+
+    function hideDropdown() {
+      document.getElementById("consumerDropdown").classList.add("hidden");
+    }
+
+    function renderConsumerDropdown(list) {
+      const dropdown = document.getElementById("consumerDropdown");
+      if (!list || list.length === 0) {
+        dropdown.innerHTML = `<div class="p-4 text-xs text-slate-400 text-center">No matching consumer accounts found.</div>`;
+        return;
+      }
+
+      dropdown.innerHTML = list.map(c => {
+        const badgeClass =
+          c.status === "PAID"
+            ? "bg-emerald-100 text-emerald-700"
+            : c.status === "PARTIAL"
+            ? "bg-amber-100 text-amber-700"
+            : "bg-rose-100 text-rose-700";
+
+        return `
+          <button
+            type="button"
+            data-account="${escapeHtml(c.accountCode)}"
+            onclick="selectConsumerByCode(this.dataset.account)"
+            class="w-full text-left px-3.5 py-3 hover:bg-water-50 active:bg-water-100 transition flex items-center justify-between gap-2"
+          >
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5">
+                <span class="font-mono text-[11px] font-bold text-water-700">${escapeHtml(c.accountCode)}</span>
+                <span class="text-[10px] font-extrabold px-1.5 py-0.5 rounded-full ${badgeClass}">${escapeHtml(c.status)}</span>
+              </div>
+              <div class="text-xs font-bold text-slate-900 truncate mt-0.5">${escapeHtml(c.consumerName)}</div>
+              <div class="text-[11px] text-slate-500 truncate">${escapeHtml(c.billingPeriod)} • ${escapeHtml(c.billDate)}</div>
+            </div>
+            <div class="text-right shrink-0">
+              <span class="block text-[10px] text-slate-400">Latest Due</span>
+              <span class="font-mono text-xs font-extrabold text-slate-900">${formatPeso(c.totalDue)}</span>
+            </div>
+          </button>
+        `;
+      }).join("");
+    }
+
+    function selectConsumerByCode(accountCode) {
+      const found = state.consumers.find(c => c.accountCode === accountCode);
+      if (found) selectConsumer(found);
+    }
+
+    function selectConsumer(consumer) {
+      state.selectedConsumer = consumer;
+      document.getElementById("consumerSearch").value = `${consumer.accountCode} — ${consumer.consumerName}`;
+      document.getElementById("clearSearchBtn").classList.remove("hidden");
+      hideDropdown();
+
+      document.getElementById("summaryAccountCode").textContent = consumer.accountCode;
+      document.getElementById("summaryConsumerName").textContent = consumer.consumerName;
+      document.getElementById("summaryAddress").textContent = consumer.address;
+      document.getElementById("summaryBillPeriod").textContent = consumer.billingPeriod;
+      document.getElementById("summaryBillDate").textContent = `Reading Date: ${consumer.billDate}`;
+      document.getElementById("summaryCurrentBill").textContent = formatPeso(consumer.currentBill);
+      document.getElementById("summaryArrears").textContent = formatPeso(consumer.previousArrears);
+      document.getElementById("summaryTotalDue").textContent = formatPeso(consumer.totalDue);
+
+      const statusBadge = document.getElementById("summaryStatusBadge");
+      statusBadge.textContent = consumer.status;
+      statusBadge.className = "text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full";
+      if (consumer.status === "PAID") {
+        statusBadge.classList.add("bg-emerald-100", "text-emerald-700");
+      } else if (consumer.status === "PARTIAL") {
+        statusBadge.classList.add("bg-amber-100", "text-amber-700");
+      } else {
+        statusBadge.classList.add("bg-rose-100", "text-rose-700");
+      }
+
+      document.getElementById("balanceSummaryCard").classList.remove("hidden");
+      updatePaymentCalculations();
+    }
+
+    function clearSelectedConsumer() {
+      state.selectedConsumer = null;
+      document.getElementById("consumerSearch").value = "";
+      document.getElementById("clearSearchBtn").classList.add("hidden");
+      document.getElementById("balanceSummaryCard").classList.add("hidden");
+      clearPaymentAmount();
+      renderConsumerDropdown(state.consumers);
+    }
+
+    /**
+     * ========================================================================
+     * PAYMENT ENTRY, LIVE CALCULATION & PASSCODE GATE
+     * ========================================================================
+     */
+    function fillExactBalance() {
+      if (!state.selectedConsumer) {
+        showToast("Select a consumer account first.", "info");
+        return;
+      }
+      document.getElementById("paymentAmountInput").value = Number(state.selectedConsumer.totalDue || 0).toFixed(2);
+      updatePaymentCalculations();
+    }
+
+    function clearPaymentAmount() {
+      document.getElementById("paymentAmountInput").value = "";
+      updatePaymentCalculations();
+    }
+
+    function updatePaymentCalculations() {
+      const amountInput = document.getElementById("paymentAmountInput");
+      const paid = parseFloat(amountInput.value) || 0;
+      const totalDue = state.selectedConsumer ? (Number(state.selectedConsumer.totalDue) || 0) : 0;
+
+      const remaining = Math.max(0, totalDue - paid);
+      const changeDue = Math.max(0, paid - totalDue);
+
+      document.getElementById("calcRemainingBalance").textContent = formatPeso(remaining);
+      document.getElementById("calcChangeDue").textContent = formatPeso(changeDue);
+
+      const statusPill = document.getElementById("calcResultStatus");
+      const submitBtn = document.getElementById("postPaymentBtn");
+
+      statusPill.className = "text-[11px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full";
+
+      if (!state.selectedConsumer || paid <= 0) {
+        statusPill.textContent = "AWAITING AMOUNT";
+        statusPill.classList.add("bg-slate-200", "text-slate-600");
+        submitBtn.disabled = true;
+        return;
+      }
+
+      if (remaining <= 0.009) {
+        statusPill.textContent = "PAID IN FULL";
+        statusPill.classList.add("bg-emerald-100", "text-emerald-700");
+      } else {
+        statusPill.textContent = "PARTIAL PAYMENT";
+        statusPill.classList.add("bg-amber-100", "text-amber-700");
+      }
+
+      submitBtn.disabled = state.isSubmitting;
+    }
+
+    function requestPostPaymentPasscode() {
+      if (!state.selectedConsumer || state.isSubmitting) return;
+      const amountPaid = parseFloat(document.getElementById("paymentAmountInput").value) || 0;
+      if (amountPaid <= 0) {
+        showToast("Please enter a valid payment amount.", "error");
+        return;
+      }
+
+      const modal = document.getElementById("postPaymentPasscodeModal");
+      const input = document.getElementById("postPaymentPasscodeInput");
+      const errorEl = document.getElementById("postPaymentPasscodeError");
+
+      errorEl.classList.add("hidden");
+      input.value = "";
+      input.classList.remove("animate-shake");
+      modal.classList.remove("hidden");
+      input.focus();
+    }
+
+    function closePostPaymentPasscodeModal() {
+      const modal = document.getElementById("postPaymentPasscodeModal");
+      const input = document.getElementById("postPaymentPasscodeInput");
+      const errorEl = document.getElementById("postPaymentPasscodeError");
+      if (errorEl) errorEl.classList.add("hidden");
+      if (input) input.value = "";
+      if (modal) modal.classList.add("hidden");
+    }
+
+    function verifyPostPaymentPasscode(event) {
+      event.preventDefault();
+      const input = document.getElementById("postPaymentPasscodeInput");
+      const errorEl = document.getElementById("postPaymentPasscodeError");
+      const entered = (input.value || "").trim();
+
+      if (entered === CONFIG.ADMIN_PASSCODE) {
+        closePostPaymentPasscodeModal();
+        submitPayment();
+      } else {
+        errorEl.classList.remove("hidden");
+        triggerShakeAnimation(input);
+        input.value = "";
+        input.focus();
+      }
+    }
+
+    /**
+     * ========================================================================
+     * PAYMENT SUBMISSION, RECEIPT MODAL & PAYMENT HISTORY (LATEST FIRST)
+     * ========================================================================
+     */
+    async function submitPayment() {
+      if (!state.selectedConsumer || state.isSubmitting) return;
+
+      const amountPaid = parseFloat(document.getElementById("paymentAmountInput").value) || 0;
+      if (amountPaid <= 0) {
+        showToast("Please enter a valid payment amount.", "error");
+        return;
+      }
+
+      const consumer = state.selectedConsumer;
+      const totalDue = Number(consumer.totalDue) || 0;
+      const appliedAmount = Math.min(amountPaid, totalDue);
+      const remainingBalance = Math.max(0, Number((totalDue - appliedAmount).toFixed(2)));
+      const changeDue = Math.max(0, Number((amountPaid - totalDue).toFixed(2)));
+      const newStatus = remainingBalance <= 0.009 ? "PAID" : "PARTIAL";
+
+      const paymentDate = document.getElementById("paymentDateInput").value || getLocalTodayIso();
+      const paymentMethod = document.getElementById("paymentMethodInput").value || "Cash";
+      const referenceNo = (document.getElementById("referenceNoInput").value || "").trim();
+      const collector = localStorage.getItem(CONFIG.STORAGE_KEY_COLLECTOR) || "Cashier 01";
+      const nowMs = Date.now();
+      const txnId = "TXN-" + nowMs.toString().slice(-6);
+
+      const record = {
+        action: "recordPayment",
+        rowNumber: consumer.rowNumber || 0,
+        billId: consumer.billId || "",
+        txnId,
+        receiptNo: referenceNo || txnId,
+        accountId: consumer.accountCode,
+        accountCode: consumer.accountCode,
+        consumerName: consumer.consumerName,
+        billingPeriod: consumer.billingPeriod,
+        previousBalance: totalDue,
+        totalDue,
+        amountPaid: appliedAmount,
+        tenderedAmount: amountPaid,
+        appliedAmount,
+        changeDue,
+        remainingBalance,
+        status: newStatus,
+        paymentDate,
+        paymentMethod,
+        referenceNo,
+        collector,
+        recordedAt: nowMs
+      };
+
+      state.isSubmitting = true;
+      const btn = document.getElementById("postPaymentBtn");
+      const btnText = document.getElementById("postPaymentBtnText");
+      btn.disabled = true;
+      btnText.textContent = "POSTING PAYMENT...";
+
+      let syncNote = "Synced to Google Sheets Ledger";
+
+      try {
+        const activeUrl = getActiveScriptUrl();
+        if (activeUrl) {
+          const res = await fetch(activeUrl, {
+            method: "POST",
+            headers: { "Content-Type": "text/plain;charset=utf-8" },
+            body: JSON.stringify(record)
+          });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const result = await res.json();
+          if (result && (result.ok === false || result.success === false)) {
+            throw new Error(result.error || "Apps Script rejected payment");
+          }
+          setConnectionStatus("synced", "Synced");
+        } else {
+          syncNote = "Recorded Locally (Set SCRIPT_URL to sync writes to Sheet)";
+        }
+
+        consumer.totalDue = remainingBalance;
+        consumer.status = newStatus;
+        if (remainingBalance === 0) {
+          consumer.previousArrears = 0;
+          consumer.currentBill = 0;
+        }
+
+        state.sessionPayments.unshift(record);
+        updatePaymentHistoryBadge();
+        populateReceiptModal(record, syncNote);
+        document.getElementById("receiptModal").classList.remove("hidden");
+      } catch (err) {
+        console.error("Payment submission error:", err);
+        setConnectionStatus("error", "Sync Error");
+        showToast("Error posting payment: " + err.message, "error");
+      } finally {
+        state.isSubmitting = false;
+        btnText.textContent = "POST PAYMENT";
+        updatePaymentCalculations();
+      }
+    }
+
+    function populateReceiptModal(rec, syncNote) {
+      document.getElementById("modalSyncNote").textContent = syncNote;
+      document.getElementById("rcptTxnId").textContent = `TXN: #${rec.txnId}`;
+      document.getElementById("rcptDate").textContent = rec.paymentDate;
+      document.getElementById("rcptAcct").textContent = rec.accountCode;
+      document.getElementById("rcptName").textContent = rec.consumerName;
+      document.getElementById("rcptPeriod").textContent = rec.billingPeriod;
+      document.getElementById("rcptTotalDue").textContent = formatPeso(rec.totalDue);
+      document.getElementById("rcptAmountPaid").textContent = formatPeso(rec.tenderedAmount);
+      document.getElementById("rcptChange").textContent = formatPeso(rec.changeDue);
+      document.getElementById("rcptRemaining").textContent = formatPeso(rec.remainingBalance);
+      document.getElementById("rcptStatus").textContent = rec.status;
+      document.getElementById("rcptMethod").textContent = rec.paymentMethod;
+      document.getElementById("rcptRef").textContent = rec.referenceNo || "—";
+      document.getElementById("rcptCollector").textContent = rec.collector;
+    }
+
+    function closeModalAndReset() {
+      document.getElementById("receiptModal").classList.add("hidden");
+      document.getElementById("referenceNoInput").value = "";
+      clearSelectedConsumer();
+    }
+
+    function getAllPaymentsLatestFirst() {
+      const combined = [...state.sessionPayments, ...state.remoteHistory];
+      const seen = new Set();
+
+      const unique = combined.filter(item => {
+        const key = `${item.txnId}|${item.accountCode}|${item.paymentDate}|${item.appliedAmount}`;
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+
+      return unique.sort((a, b) => {
+        const tsA = Number(a.recordedAt) || parseReadingTimestamp(a.paymentDate) || 0;
+        const tsB = Number(b.recordedAt) || parseReadingTimestamp(b.paymentDate) || 0;
+        return tsB - tsA;
+      });
+    }
+
+    function updatePaymentHistoryBadge() {
+      const badge = document.getElementById("paymentHistoryCountBadge");
+      if (!badge) return;
+      badge.textContent = String(getAllPaymentsLatestFirst().length);
+    }
+
+    function renderPaymentHistoryList() {
+      const container = document.getElementById("paymentHistoryList");
+      if (!container) return;
+
+      const list = getAllPaymentsLatestFirst();
+      if (list.length === 0) {
+        container.innerHTML = `<p class="text-xs text-slate-400 text-center py-8">No payment history recorded yet.</p>`;
+        return;
+      }
+
+      container.innerHTML = list.map(p => {
+        const refText = p.referenceNo ? ` • ${escapeHtml(p.referenceNo)}` : "";
+        return `
+          <div class="p-3 rounded-2xl bg-white border border-slate-200/80 shadow-xs flex items-center justify-between gap-2.5 text-xs">
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5">
+                <span class="font-mono text-[11px] font-bold text-water-700">${escapeHtml(p.accountCode)}</span>
+                <span class="text-[10px] font-semibold text-slate-400">${escapeHtml(p.paymentDate)}</span>
+              </div>
+              <div class="font-bold text-slate-900 truncate mt-0.5">${escapeHtml(p.consumerName)}</div>
+              <div class="text-[11px] text-slate-500 font-mono truncate">${escapeHtml(p.paymentMethod)}${refText} • ${escapeHtml(p.collector)}</div>
+            </div>
+            <div class="text-right shrink-0">
+              <div class="font-mono font-extrabold text-emerald-700">${formatPeso(p.appliedAmount)}</div>
+              <div class="text-[10px] font-bold uppercase text-slate-400">${escapeHtml(p.status)}</div>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function openPaymentHistoryModal() {
+      renderPaymentHistoryList();
+      document.getElementById("paymentHistoryModal").classList.remove("hidden");
+    }
+
+    function closePaymentHistoryModal() {
+      const modal = document.getElementById("paymentHistoryModal");
+      if (modal) modal.classList.add("hidden");
+    }
+
+    /**
+     * ========================================================================
+     * GLOBAL EVENT LISTENERS & INITIALIZATION
+     * ========================================================================
+     */
+    document.addEventListener("click", function (e) {
+      const searchEl = document.getElementById("consumerSearch");
+      const dropdownEl = document.getElementById("consumerDropdown");
+      if (searchEl && dropdownEl && !searchEl.contains(e.target) && !dropdownEl.contains(e.target)) {
+        hideDropdown();
+      }
+    });
+
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape") {
+        hideDropdown();
+        closePaymentHistoryModal();
+        closePostPaymentPasscodeModal();
+      }
+    });
+
+    window.addEventListener("pageshow", function (event) {
+      if (event.persisted) {
+        checkAuthState();
+      }
+    });
+
+    window.addEventListener("DOMContentLoaded", function () {
+      const dateInput = document.getElementById("paymentDateInput");
+      if (dateInput) dateInput.value = getLocalTodayIso();
+
+      const savedCollector = localStorage.getItem(CONFIG.STORAGE_KEY_COLLECTOR) || "Cashier 01";
+      const collectorInput = document.getElementById("collectorInput");
+      const activeCollectorLabel = document.getElementById("activeCollectorLabel");
+      if (collectorInput) collectorInput.value = savedCollector;
+      if (activeCollectorLabel) activeCollectorLabel.textContent = savedCollector;
+
+      checkAuthState();
+    });
+  </script>
+</body>
+</html>

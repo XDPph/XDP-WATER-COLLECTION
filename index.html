@@ -254,7 +254,7 @@
               <span class="w-5 h-5 rounded-full bg-water-100 text-water-700 inline-flex items-center justify-center text-[11px] font-extrabold">1</span>
               Find Consumer Account
             </label>
-            <span id="consumerCountBadge" class="text-[11px] font-medium text-slate-400">0 accounts</span>
+            <span id="consumerCountBadge" class="text-[11px] font-medium text-slate-400">0 latest bills</span>
           </div>
 
           <!-- Search Input -->
@@ -276,7 +276,7 @@
             </button>
           </div>
 
-          <!-- Filterable Dropdown List -->
+          <!-- Filterable Dropdown List (Latest Bill Per Account Only) -->
           <div id="consumerDropdown" class="hidden mt-2 max-h-60 overflow-y-auto divide-y divide-slate-100 border border-slate-200 rounded-xl bg-white shadow-lg">
             <!-- Populated dynamically via JS -->
           </div>
@@ -315,7 +315,7 @@
           <div class="bg-gradient-to-r from-water-900 to-water-800 text-white rounded-xl p-3.5 flex items-center justify-between shadow-inner">
             <div>
               <span class="block text-[11px] uppercase tracking-wider text-sky-200 font-semibold">Total Balance Due</span>
-              <span id="summaryBillDate" class="text-[11px] text-sky-300/90">Bill Date: —</span>
+              <span id="summaryBillDate" class="text-[11px] text-sky-300/90">Reading Date: —</span>
             </div>
             <div id="summaryTotalDue" class="font-mono text-2xl font-extrabold tracking-tight text-white">
               ₱0.00
@@ -595,6 +595,55 @@
       });
     }
 
+    // Parse Reading / Bill Date to Timestamp for Latest-Bill Comparison
+    function parseReadingTimestamp(dateStr) {
+      if (!dateStr || dateStr === "—") return 0;
+      const str = String(dateStr).trim();
+
+      // Handle Google Sheets Date(YYYY,M,D,...) string if present
+      const gvizDateMatch = str.match(/^Date\((\d{4}),\s*(\d{1,2}),\s*(\d{1,2})/);
+      if (gvizDateMatch) {
+        return new Date(
+          Number(gvizDateMatch[1]),
+          Number(gvizDateMatch[2]),
+          Number(gvizDateMatch[3])
+        ).getTime();
+      }
+
+      const parsed = Date.parse(str);
+      return Number.isNaN(parsed) ? 0 : parsed;
+    }
+
+    // Keep ONLY the Latest Bill Per Consumer Account (hides older readings in dropdown)
+    function getLatestBillsPerAccount(records) {
+      const latestMap = new Map();
+
+      (records || []).forEach((rec, idx) => {
+        const accountKey = String(rec.accountCode || rec.consumerName || "")
+          .trim()
+          .toUpperCase();
+        if (!accountKey) return;
+
+        const recDateTs = parseReadingTimestamp(rec.billDate);
+        const recOrder = Number(rec.rowNumber || idx + 2);
+        const existing = latestMap.get(accountKey);
+
+        if (!existing) {
+          latestMap.set(accountKey, { rec, dateTs: recDateTs, order: recOrder });
+          return;
+        }
+
+        if (
+          recDateTs > existing.dateTs ||
+          (recDateTs === existing.dateTs && recOrder > existing.order)
+        ) {
+          latestMap.set(accountKey, { rec, dateTs: recDateTs, order: recOrder });
+        }
+      });
+
+      return Array.from(latestMap.values()).map(entry => entry.rec);
+    }
+
     // Active Apps Script URL Helper
     function getActiveScriptUrl() {
       const url = (SCRIPT_URL || "").trim();
@@ -754,7 +803,6 @@
       let headers = rawCols.map(c => (c.label || "").trim().toLowerCase());
       let startRow = 0;
 
-      // If Google Sheets returned empty col labels, extract headers from the first non-empty row
       const hasColLabels = headers.some(h => h.length > 0);
       if (!hasColLabels && rawRows.length > 0) {
         const firstCells = rawRows[0].c || [];
@@ -768,7 +816,7 @@
       const idxName = findColIdx(["name", "consumer", "customer", "client"]);
       const idxAddr = findColIdx(["purok", "address", "zone", "barangay", "sitio"]);
       const idxPeriod = findColIdx(["period", "month", "billing", "cycle"]);
-      const idxDate = findColIdx(["date", "due_date", "reading_date"]);
+      const idxDate = findColIdx(["reading_date", "bill_date", "due_date", "date"]);
       const idxCurr = findColIdx(["current", "bill_amount", "amount_due", "bill", "charge"]);
       const idxArr = findColIdx(["arrear", "prev_bal", "previous", "balance_prev"]);
       const idxTotal = findColIdx(["total", "total_due", "net_due", "balance", "payable"]);
@@ -846,6 +894,58 @@
       });
     }
 
+    // Map Flexible Row Keys from Apps Script doGet Response
+    function normalizeAppsScriptRow(item, idx) {
+      const accountCode = String(
+        item.accountCode ?? item.Account_ID ?? item.account_id ?? item.Account_No ?? item.account_no ?? item.Account ?? `ACC-${idx + 1}`
+      ).trim();
+
+      const consumerName = String(
+        item.consumerName ?? item.Consumer_Name ?? item.consumer_name ?? item.Name ?? item.name ?? "Unknown Consumer"
+      ).trim();
+
+      const address = String(
+        item.address ?? item.Address ?? item.Purok ?? item.purok ?? item.Zone ?? "—"
+      ).trim();
+
+      const billingPeriod = String(
+        item.billingPeriod ?? item.Billing_Period ?? item.billing_period ?? item.Period ?? item.Month ?? "Current"
+      ).trim();
+
+      const billDate = String(
+        item.billDate ?? item.Reading_Date ?? item.reading_date ?? item.Billing_Date ?? item.Bill_Date ?? item.Date ?? "—"
+      ).trim();
+
+      const currentBill = parseMoney(
+        item.currentBill ?? item.Current_Bill ?? item.Bill_Amount ?? item.Amount_Due ?? 0
+      );
+      const previousArrears = parseMoney(
+        item.previousArrears ?? item.Previous_Arrears ?? item.Arrears ?? item.Prev_Balance ?? 0
+      );
+      const rawTotal =
+        item.totalDue ?? item.Total_Due ?? item.Balance_Due ?? item.Balance ?? item.balance;
+      const totalDue = rawTotal !== undefined && rawTotal !== ""
+        ? parseMoney(rawTotal)
+        : (currentBill + previousArrears);
+
+      const status = String(
+        item.status ?? item.Status ?? (totalDue <= 0 ? "PAID" : (previousArrears > 0 ? "PARTIAL" : "UNPAID"))
+      ).toUpperCase().trim();
+
+      return {
+        rowNumber: Number(item._rowNumber || item.rowNumber || idx + 2),
+        accountCode,
+        consumerName,
+        address,
+        billingPeriod,
+        billDate,
+        currentBill,
+        previousArrears,
+        totalDue,
+        status
+      };
+    }
+
     // Fetch Bills Directly from "Readings_Bills" Tab (or Apps Script if configured)
     async function loadConsumers() {
       const activeUrl = getActiveScriptUrl();
@@ -865,7 +965,6 @@
             if (!jsonMatch) throw new Error("Invalid GViz response format");
             parsed = JSON.parse(jsonMatch[1]);
           } catch (fetchErr) {
-            // Fallback to JSONP script tag if fetch() hits CORS
             parsed = await fetchSheetViaJsonp(SHEET_NAME, SHEET_GID);
           }
 
@@ -873,9 +972,9 @@
             throw new Error((parsed.errors && parsed.errors[0] && parsed.errors[0].detailed_message) || "Sheet permission or tab error");
           }
 
-          const sheetConsumers = parseGvizTable(parsed);
-          consumers = sheetConsumers;
-          document.getElementById("consumerCountBadge").textContent = `${consumers.length} bills`;
+          const allSheetRows = parseGvizTable(parsed);
+          consumers = getLatestBillsPerAccount(allSheetRows);
+          document.getElementById("consumerCountBadge").textContent = `${consumers.length} latest bills`;
 
           if (consumers.length > 0) {
             setConnectionStatus("synced", "Readings_Bills");
@@ -894,7 +993,7 @@
         } catch (sheetErr) {
           console.error("Failed to fetch Readings_Bills:", sheetErr);
           consumers = [];
-          document.getElementById("consumerCountBadge").textContent = "0 bills";
+          document.getElementById("consumerCountBadge").textContent = "0 latest bills";
           setConnectionStatus("error", "Sheet Blocked");
           renderConsumerDropdown([]);
           showToast(`Cannot read "${SHEET_NAME}": Set Google Sheet Share access to "Anyone with the link" (Viewer) or deploy Code.gs.`, "error");
@@ -907,28 +1006,18 @@
         const res = await fetch(activeUrl);
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
-        const list = Array.isArray(data) ? data : (data.consumers || []);
+        if (data && data.ok === false) {
+          throw new Error(data.error || "Apps Script returned an error");
+        }
 
-        consumers = list.map((item, idx) => {
-          const currentBill = parseMoney(item.currentBill);
-          const previousArrears = parseMoney(item.previousArrears);
-          const totalDue = item.totalDue !== undefined ? parseMoney(item.totalDue) : (currentBill + previousArrears);
-          const status = (item.status || (totalDue <= 0 ? "PAID" : (previousArrears > 0 ? "PARTIAL" : "UNPAID"))).toUpperCase();
+        const rawList = Array.isArray(data) ? data : (data.rows || data.consumers || []);
+        const normalizedList = rawList
+          .map((item, idx) => normalizeAppsScriptRow(item, idx))
+          .filter(item => item.consumerName && item.consumerName !== "Unknown Consumer");
 
-          return {
-            accountCode: String(item.accountCode || `ACC-${idx + 1}`),
-            consumerName: String(item.consumerName || "Unknown Consumer"),
-            address: String(item.address || "—"),
-            billingPeriod: String(item.billingPeriod || "Current"),
-            billDate: String(item.billDate || "—"),
-            currentBill,
-            previousArrears,
-            totalDue,
-            status
-          };
-        });
+        consumers = getLatestBillsPerAccount(normalizedList);
 
-        document.getElementById("consumerCountBadge").textContent = `${consumers.length} bills`;
+        document.getElementById("consumerCountBadge").textContent = `${consumers.length} latest bills`;
         setConnectionStatus("synced", "Synced");
         renderConsumerDropdown(consumers);
 
@@ -940,62 +1029,6 @@
         console.error("Failed to fetch from Apps Script:", err);
         setConnectionStatus("error", "Sync Error");
         showToast("Could not sync with Apps Script: " + err.message, "error");
-      }
-    }
-
-    function parseCurrencyNum_(val) {
-      if (typeof val === "number") return val;
-      if (!val) return 0;
-      const cleaned = String(val).replace(/[₱,\s]/g, "");
-      return parseFloat(cleaned) || 0;
-    }
-
-    // Fetch Google Sheet via fetch() with automatic JSONP script-tag fallback for local/CORS environments
-    async function fetchGoogleSheetGviz_(sheetId, gid) {
-      const baseUrl = `https://docs.google.com/spreadsheets/d/${sheetId}/gviz/tq?gid=${gid}`;
-      try {
-        const res = await fetch(`${baseUrl}&tqx=out:json`);
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const rawText = await res.text();
-        if (rawText.includes("ServiceLogin") || rawText.includes("accounts.google.com")) {
-          throw new Error("Spreadsheet is private (requires sign-in).");
-        }
-        const jsonMatch = rawText.match(/google\.visualization\.Query\.setResponse\(([\s\S]*?)\);/);
-        if (!jsonMatch) throw new Error("Invalid GViz response format.");
-        return JSON.parse(jsonMatch[1]);
-      } catch (fetchErr) {
-        // Fallback to JSONP <script> injection (bypasses file:// or strict CORS preflight issues)
-        return new Promise((resolve, reject) => {
-          const cbName = "gvizCb_" + Date.now() + "_" + Math.floor(Math.random() * 10000);
-          const script = document.createElement("script");
-          const timer = setTimeout(() => {
-            cleanup();
-            reject(new Error("Google Sheet request timed out. Ensure the sheet is shared publicly (Viewer)."));
-          }, 8000);
-
-          function cleanup() {
-            clearTimeout(timer);
-            delete window[cbName];
-            if (script.parentNode) script.parentNode.removeChild(script);
-          }
-
-          window[cbName] = function (data) {
-            cleanup();
-            if (data && data.status === "error") {
-              reject(new Error((data.errors && data.errors[0] && data.errors[0].detailed_message) || "Google Sheet query error"));
-            } else {
-              resolve(data);
-            }
-          };
-
-          script.onerror = function () {
-            cleanup();
-            reject(new Error("Blocked or private Google Sheet."));
-          };
-
-          script.src = `${baseUrl}&tqx=out:json;responseHandler:${cbName}`;
-          document.head.appendChild(script);
-        });
       }
     }
 
@@ -1052,10 +1085,10 @@
                 <span class="text-[10px] font-extrabold px-1.5 py-0.5 rounded-full ${badgeClass}">${escapeHtml(c.status)}</span>
               </div>
               <div class="text-xs font-bold text-slate-900 truncate mt-0.5">${escapeHtml(c.consumerName)}</div>
-              <div class="text-[11px] text-slate-500 truncate">${escapeHtml(c.address)}</div>
+              <div class="text-[11px] text-slate-500 truncate">${escapeHtml(c.address)} • ${escapeHtml(c.billDate)}</div>
             </div>
             <div class="text-right shrink-0">
-              <span class="block text-[10px] text-slate-400">Balance</span>
+              <span class="block text-[10px] text-slate-400">Latest Due</span>
               <span class="font-mono text-xs font-extrabold text-slate-900">${formatPeso(c.totalDue)}</span>
             </div>
           </button>
@@ -1079,7 +1112,7 @@
       document.getElementById("summaryConsumerName").textContent = consumer.consumerName;
       document.getElementById("summaryAddress").textContent = consumer.address;
       document.getElementById("summaryBillPeriod").textContent = consumer.billingPeriod;
-      document.getElementById("summaryBillDate").textContent = `Bill Date: ${consumer.billDate}`;
+      document.getElementById("summaryBillDate").textContent = `Reading Date: ${consumer.billDate}`;
       document.getElementById("summaryCurrentBill").textContent = formatPeso(consumer.currentBill);
       document.getElementById("summaryArrears").textContent = formatPeso(consumer.previousArrears);
       document.getElementById("summaryTotalDue").textContent = formatPeso(consumer.totalDue);
@@ -1181,12 +1214,17 @@
 
       const record = {
         action: "recordPayment",
+        rowNumber: selectedConsumer.rowNumber || 0,
         txnId,
+        receiptNo: referenceNo || txnId,
+        accountId: selectedConsumer.accountCode,
         accountCode: selectedConsumer.accountCode,
         consumerName: selectedConsumer.consumerName,
         billingPeriod: selectedConsumer.billingPeriod,
+        previousBalance: totalDue,
         totalDue,
-        amountPaid,
+        amountPaid: appliedAmount,
+        tenderedAmount: amountPaid,
         appliedAmount,
         changeDue,
         remainingBalance,
@@ -1215,7 +1253,7 @@
           });
           if (!res.ok) throw new Error(`HTTP ${res.status}`);
           const result = await res.json();
-          if (result && result.success === false) {
+          if (result && (result.ok === false || result.success === false)) {
             throw new Error(result.error || "Apps Script rejected payment");
           }
           setConnectionStatus("synced", "Synced");
@@ -1257,7 +1295,7 @@
       document.getElementById("rcptName").textContent = rec.consumerName;
       document.getElementById("rcptPeriod").textContent = rec.billingPeriod;
       document.getElementById("rcptTotalDue").textContent = formatPeso(rec.totalDue);
-      document.getElementById("rcptAmountPaid").textContent = formatPeso(rec.amountPaid);
+      document.getElementById("rcptAmountPaid").textContent = formatPeso(rec.tenderedAmount);
       document.getElementById("rcptChange").textContent = formatPeso(rec.changeDue);
       document.getElementById("rcptRemaining").textContent = formatPeso(rec.remainingBalance);
       document.getElementById("rcptStatus").textContent = rec.status;

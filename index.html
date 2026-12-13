@@ -53,6 +53,15 @@
       -moz-appearance: textfield;
     }
 
+    @keyframes shake {
+      0%, 100% { transform: translateX(0); }
+      20%, 60% { transform: translateX(-6px); }
+      40%, 80% { transform: translateX(6px); }
+    }
+    .animate-shake {
+      animation: shake 0.35s ease-in-out;
+    }
+
     /* Thermal 57mm Receipt Print Styles */
     @media print {
       @page {
@@ -89,8 +98,87 @@
 </head>
 <body class="min-h-screen text-slate-800 antialiased flex flex-col items-center">
 
+  <!-- FRONT ADMIN LOGIN GATE -->
+  <div id="adminLoginScreen" class="w-full max-w-[480px] min-h-screen bg-gradient-to-b from-water-900 via-water-800 to-slate-900 text-white shadow-xl flex flex-col justify-between p-6 border-x border-water-800">
+    <div class="pt-6 text-center">
+      <div class="w-16 h-16 rounded-3xl bg-white/15 backdrop-blur-sm border border-white/25 flex items-center justify-center mx-auto shadow-lg mb-4">
+        <svg class="w-9 h-9 text-sky-200" fill="currentColor" viewBox="0 0 24 24">
+          <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/>
+        </svg>
+      </div>
+      <h1 class="font-extrabold text-xl tracking-tight">DALCON WATERWORKS</h1>
+      <p class="text-xs text-sky-200 font-medium mt-1">Authorized Cashier &amp; Admin Access Only</p>
+    </div>
+
+    <!-- Login Card -->
+    <form id="adminLoginForm" onsubmit="handleAdminLogin(event)" class="bg-white text-slate-800 rounded-3xl p-6 shadow-2xl border border-slate-200/80 space-y-4 my-auto">
+      <div class="flex items-center gap-2.5 pb-2 border-b border-slate-100">
+        <div class="w-9 h-9 rounded-xl bg-water-50 text-water-700 flex items-center justify-center shrink-0">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+          </svg>
+        </div>
+        <div>
+          <h2 class="text-sm font-extrabold text-slate-900">Admin Terminal Login</h2>
+          <p class="text-[11px] text-slate-500">Enter 6-digit admin passcode to unlock</p>
+        </div>
+      </div>
+
+      <div>
+        <label for="adminPasscodeInput" class="block text-xs font-bold text-slate-700 mb-1.5">Admin Passcode</label>
+        <div class="relative">
+          <input
+            type="password"
+            id="adminPasscodeInput"
+            inputmode="numeric"
+            autocomplete="current-password"
+            placeholder="••••••"
+            required
+            class="w-full pl-4 pr-12 py-3.5 font-mono text-xl font-extrabold tracking-[0.35em] text-center text-slate-900 bg-slate-50 border-2 border-slate-300 rounded-2xl focus:outline-none focus:border-water-600 focus:bg-white transition"
+          />
+          <button
+            type="button"
+            onclick="togglePasscodeVisibility()"
+            aria-label="Toggle passcode visibility"
+            class="absolute right-3 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-200/60 transition"
+          >
+            <svg id="eyeIconShow" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+              <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+            </svg>
+            <svg id="eyeIconHide" class="w-5 h-5 hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21" />
+            </svg>
+          </button>
+        </div>
+        <p id="loginErrorMsg" class="hidden text-xs font-semibold text-rose-600 mt-2 text-center">
+          Invalid admin passcode. Please try again.
+        </p>
+      </div>
+
+      <label class="flex items-center gap-2 text-xs text-slate-600 cursor-pointer select-none">
+        <input type="checkbox" id="rememberSessionCheckbox" checked class="w-4 h-4 rounded border-slate-300 text-water-600 focus:ring-water-500" />
+        <span>Keep terminal unlocked on this device</span>
+      </label>
+
+      <button
+        type="submit"
+        class="w-full py-3.5 px-5 rounded-2xl font-extrabold text-sm tracking-wide uppercase text-white bg-water-600 hover:bg-water-700 shadow-md hover:shadow-lg active:scale-[0.99] transition flex items-center justify-center gap-2"
+      >
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M8 11V7a4 4 0 118 0m-4 8v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2z" />
+        </svg>
+        LOGIN
+      </button>
+    </form>
+
+    <div class="text-center pb-2">
+      <p class="text-[11px] font-semibold text-sky-200/80 tracking-wide">Powered by <span class="text-white font-bold">XDP Water Works</span></p>
+    </div>
+  </div>
+
   <!-- Main Mobile-First Container (max-width 480px) -->
-  <div class="w-full max-w-[480px] min-h-screen bg-slate-50 shadow-xl flex flex-col justify-between border-x border-slate-200/80">
+  <div id="terminalAppContainer" class="hidden w-full max-w-[480px] min-h-screen bg-slate-50 shadow-xl flex-col justify-between border-x border-slate-200/80">
 
     <!-- Top Content Wrapper -->
     <div>
@@ -123,50 +211,36 @@
                 <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
               </svg>
             </button>
+
+            <button id="lockTerminalBtn" onclick="lockTerminal()" title="Lock Terminal" aria-label="Lock Terminal" class="p-2 rounded-full bg-rose-500/30 hover:bg-rose-500/50 active:scale-95 transition border border-rose-300/30">
+              <svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+              </svg>
+            </button>
           </div>
         </div>
 
-        <!-- Active Collector Banner -->
-        <div class="mt-3 pt-2.5 border-t border-white/15 flex items-center justify-between text-xs text-sky-100">
-          <div class="flex items-center gap-1.5">
-            <svg class="w-3.5 h-3.5 text-sky-200" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
-            </svg>
-            <span>Cashier: <strong id="activeCollectorLabel" class="text-white font-semibold">Cashier 01</strong></span>
+        <!-- Active Cashier & Mode Bar -->
+        <div class="mt-3 pt-2.5 border-t border-white/15 flex items-center justify-between text-[11px] text-sky-100">
+          <span>Cashier: <strong id="activeCollectorLabel" class="text-white">Cashier 01</strong></span>
+        </div>
+
+        <!-- Collapsible Settings Panel -->
+        <div id="settingsPanel" class="hidden mt-3 pt-3 border-t border-white/20 space-y-2.5 text-xs">
+          <div>
+            <label for="collectorInput" class="block text-[11px] font-semibold text-sky-100 mb-1">Cashier / Collector Name</label>
+            <input type="text" id="collectorInput" placeholder="e.g., Cashier 01" class="w-full px-3 py-2 rounded-xl bg-white/95 text-slate-900 font-semibold text-xs focus:outline-none" />
           </div>
-          <span id="dataModeBadge" class="px-2 py-0.5 rounded-md bg-white/15 text-[10px] font-mono uppercase tracking-wider">DEMO MODE</span>
+          <div>
+            <label for="scriptUrlInput" class="block text-[11px] font-semibold text-sky-100 mb-1">Google Apps Script Web App URL</label>
+            <input type="url" id="scriptUrlInput" placeholder="https://script.google.com/macros/s/.../exec" class="w-full px-3 py-2 rounded-xl bg-white/95 text-slate-900 font-mono text-[11px] focus:outline-none" />
+          </div>
+          <div class="flex items-center gap-2 pt-1">
+            <button type="button" onclick="saveSettings()" class="flex-1 py-2 px-3 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-xs transition">Save &amp; Sync</button>
+            <button type="button" onclick="resetSettings()" class="py-2 px-3 rounded-xl bg-white/15 hover:bg-white/25 text-white font-semibold text-xs transition">Reset</button>
+          </div>
         </div>
       </header>
-
-      <!-- Collapsible Settings / Script URL Drawer -->
-      <section id="settingsPanel" class="hidden mx-3 mt-3 bg-white border border-slate-200 rounded-2xl p-4 shadow-sm">
-        <div class="flex items-center justify-between mb-3">
-          <h2 class="text-xs font-bold uppercase tracking-wider text-slate-500">Terminal &amp; Google Sheets Config</h2>
-          <button onclick="toggleSettingsPanel()" class="text-xs text-slate-400 hover:text-slate-600 font-semibold">Close</button>
-        </div>
-
-        <div class="space-y-3">
-          <div>
-            <label class="block text-xs font-semibold text-slate-700 mb-1">Cashier / Collector Name</label>
-            <input type="text" id="collectorInput" placeholder="e.g., Maria Santos" class="w-full px-3 py-2.5 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-water-500 focus:bg-white" />
-          </div>
-
-          <div>
-            <label class="block text-xs font-semibold text-slate-700 mb-1">Google Apps Script Web App URL</label>
-            <input type="url" id="scriptUrlInput" placeholder="https://script.google.com/macros/s/.../exec" class="w-full px-3 py-2.5 text-xs font-mono bg-slate-50 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-water-500 focus:bg-white" />
-            <p class="text-[11px] text-slate-400 mt-1">Leave blank to use the default <code class="text-slate-600">SCRIPT_URL</code> in code or Demo Mode.</p>
-          </div>
-
-          <div class="flex gap-2 pt-1">
-            <button onclick="saveSettings()" class="flex-1 bg-water-600 hover:bg-water-700 active:scale-[0.99] text-white font-semibold text-xs py-2.5 px-4 rounded-xl transition shadow-sm">
-              Save &amp; Sync Sheets
-            </button>
-            <button onclick="resetSettings()" class="bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs py-2.5 px-3 rounded-xl transition">
-              Reset
-            </button>
-          </div>
-        </div>
-      </section>
 
       <!-- Inline Notification Toast -->
       <div id="toastBanner" class="hidden mx-3 mt-3 px-4 py-3 rounded-2xl text-xs font-semibold flex items-center justify-between shadow-sm border">
@@ -491,148 +565,224 @@
      * ============================================================================
      */
     const SCRIPT_URL = "YOUR_GOOGLE_APPS_SCRIPT_WEB_APP_URL";
+    const ADMIN_PASSCODE = "052140";
 
-    // LocalStorage Keys
+    // LocalStorage / SessionStorage Keys
     const STORAGE_KEYS = {
       CUSTOM_URL: "dalcon_script_url",
       COLLECTOR: "dalcon_collector_name",
-      SESSION_LOGS: "dalcon_session_payments"
+      SESSION_LOGS: "dalcon_session_payments",
+      AUTH_UNLOCKED: "dalcon_admin_unlocked"
     };
 
-    // Built-in Demo Fallback Dataset (used when SCRIPT_URL is unconfigured)
+    // Built-in Demo Accounts (used when SCRIPT_URL is not configured yet)
     const DEMO_CONSUMERS = [
       {
         accountCode: "DW-1001",
-        consumerName: "Dela Cruz, Juan M.",
+        consumerName: "Juan Dela Cruz",
         address: "Purok 1, Poblacion",
         billingPeriod: "Dec 2026",
-        billDate: "2026-12-05",
-        currentBill: 320.00,
+        billDate: "2026-12-01",
+        currentBill: 250.00,
         previousArrears: 150.00,
-        totalDue: 470.00,
-        status: "UNPAID"
+        totalDue: 400.00,
+        status: "PARTIAL"
       },
       {
         accountCode: "DW-1002",
-        consumerName: "Santos, Maria Clara",
+        consumerName: "Maria Clara Santos",
         address: "Purok 2, Riverside",
         billingPeriod: "Dec 2026",
-        billDate: "2026-12-05",
-        currentBill: 250.00,
+        billDate: "2026-12-01",
+        currentBill: 320.50,
         previousArrears: 0.00,
-        totalDue: 250.00,
+        totalDue: 320.50,
         status: "UNPAID"
       },
       {
         accountCode: "DW-1003",
-        consumerName: "Reyes, Roberto G.",
-        address: "Purok 3, Maharlika",
+        consumerName: "Pedro Penduko",
+        address: "Purok 3, San Isidro",
         billingPeriod: "Dec 2026",
-        billDate: "2026-12-05",
-        currentBill: 540.50,
-        previousArrears: 310.00,
-        totalDue: 850.50,
-        status: "PARTIAL"
-      },
-      {
-        accountCode: "DW-1004",
-        consumerName: "Villanueva, Elena P.",
-        address: "Purok 1, Poblacion",
-        billingPeriod: "Dec 2026",
-        billDate: "2026-12-05",
-        currentBill: 185.00,
-        previousArrears: 0.00,
-        totalDue: 185.00,
+        billDate: "2026-12-01",
+        currentBill: 180.00,
+        previousArrears: 360.00,
+        totalDue: 540.00,
         status: "UNPAID"
       },
       {
-        accountCode: "DW-1005",
-        consumerName: "Mendoza, Carlos D.",
-        address: "Purok 4, San Isidro",
+        accountCode: "DW-1004",
+        consumerName: "Elena Reyes",
+        address: "Purok 4, Mabini",
         billingPeriod: "Dec 2026",
-        billDate: "2026-12-05",
-        currentBill: 410.00,
+        billDate: "2026-12-01",
+        currentBill: 210.00,
         previousArrears: 0.00,
         totalDue: 0.00,
         status: "PAID"
       }
     ];
 
-    // App State
+    // Application State
     let consumers = [];
     let selectedConsumer = null;
     let sessionPayments = [];
     let isDemoMode = true;
 
-    // Currency Formatter (Philippine Peso)
-    function formatPeso(amount) {
-      const num = Number(amount) || 0;
-      return "₱" + num.toLocaleString("en-PH", {
-        minimumFractionDigits: 2,
-        maximumFractionDigits: 2
-      });
-    }
-
-    // Resolve Active Script URL
+    // Resolve Active Google Apps Script Web App URL
     function getActiveScriptUrl() {
       const savedUrl = (localStorage.getItem(STORAGE_KEYS.CUSTOM_URL) || "").trim();
-      if (savedUrl && savedUrl.startsWith("http")) return savedUrl;
+      if (savedUrl && savedUrl.startsWith("http")) {
+        return savedUrl;
+      }
       if (SCRIPT_URL && SCRIPT_URL !== "YOUR_GOOGLE_APPS_SCRIPT_WEB_APP_URL" && SCRIPT_URL.startsWith("http")) {
         return SCRIPT_URL.trim();
       }
       return "";
     }
 
+    // Format Currency in Philippine Peso
+    function formatPeso(value) {
+      const num = Number(value) || 0;
+      return "₱" + num.toLocaleString("en-PH", {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2
+      });
+    }
+
     // Update Header Connection Indicator
     function setConnectionStatus(state, label) {
       const dot = document.getElementById("statusDot");
       const text = document.getElementById("statusText");
-      dot.className = "w-2.5 h-2.5 rounded-full";
+      if (!dot || !text) return;
 
+      text.textContent = label;
+      dot.className = "w-2.5 h-2.5 rounded-full ";
       if (state === "synced") {
         dot.classList.add("bg-emerald-400");
-        text.textContent = label || "Live DB";
-      } else if (state === "loading") {
-        dot.classList.add("bg-amber-400", "animate-pulse");
-        text.textContent = label || "Syncing";
       } else if (state === "demo") {
         dot.classList.add("bg-sky-300");
-        text.textContent = label || "Demo DB";
+      } else if (state === "error") {
+        dot.classList.add("bg-rose-400");
       } else {
-        dot.classList.add("bg-rose-500");
-        text.textContent = label || "Offline";
+        dot.classList.add("bg-amber-400", "animate-pulse");
       }
     }
 
     // Initialize Application on Load
     window.addEventListener("DOMContentLoaded", () => {
+      // Check existing admin auth session
+      const isUnlocked =
+        localStorage.getItem(STORAGE_KEYS.AUTH_UNLOCKED) === "true" ||
+        sessionStorage.getItem(STORAGE_KEYS.AUTH_UNLOCKED) === "true";
+
+      if (isUnlocked) {
+        unlockTerminalView(false);
+      } else {
+        setTimeout(() => {
+          const passInput = document.getElementById("adminPasscodeInput");
+          if (passInput) passInput.focus();
+        }, 100);
+      }
+
       // Default Payment Date to Today (Local YYYY-MM-DD)
-      const today = new Date();
-      const yyyy = today.getFullYear();
-      const mm = String(today.getMonth() + 1).padStart(2, "0");
-      const dd = String(today.getDate()).padStart(2, "0");
-      document.getElementById("paymentDateInput").value = `${yyyy}-${mm}-${dd}`;
+      const now = new Date();
+      const localDate = new Date(now.getTime() - now.getTimezoneOffset() * 60000)
+        .toISOString()
+        .split("T")[0];
+      const dateInput = document.getElementById("paymentDateInput");
+      if (dateInput) dateInput.value = localDate;
 
-      // Load Saved Settings
+      // Restore Saved Collector Name & Script URL
       const savedCollector = localStorage.getItem(STORAGE_KEYS.COLLECTOR) || "Cashier 01";
-      document.getElementById("collectorInput").value = savedCollector;
-      document.getElementById("activeCollectorLabel").textContent = savedCollector;
-
       const savedUrl = localStorage.getItem(STORAGE_KEYS.CUSTOM_URL) || "";
-      document.getElementById("scriptUrlInput").value = savedUrl;
+      const collectorLabel = document.getElementById("activeCollectorLabel");
+      const collectorInput = document.getElementById("collectorInput");
+      const urlInput = document.getElementById("scriptUrlInput");
+      if (collectorLabel) collectorLabel.textContent = savedCollector;
+      if (collectorInput) collectorInput.value = savedCollector;
+      if (urlInput) urlInput.value = savedUrl;
 
-      // Close dropdown when clicking outside
+      // Close consumer dropdown when clicking outside
       document.addEventListener("click", (e) => {
-        const searchBox = document.getElementById("consumerSearch");
-        const dropdown = document.getElementById("consumerDropdown");
-        if (!searchBox.contains(e.target) && !dropdown.contains(e.target)) {
-          dropdown.classList.add("hidden");
+        const searchEl = document.getElementById("consumerSearch");
+        const dropdownEl = document.getElementById("consumerDropdown");
+        if (searchEl && dropdownEl && !searchEl.contains(e.target) && !dropdownEl.contains(e.target)) {
+          dropdownEl.classList.add("hidden");
         }
       });
 
       // Load Consumer Accounts
       loadConsumers();
     });
+
+    // Admin Login Gate Functions
+    function togglePasscodeVisibility() {
+      const input = document.getElementById("adminPasscodeInput");
+      const eyeShow = document.getElementById("eyeIconShow");
+      const eyeHide = document.getElementById("eyeIconHide");
+      if (input.type === "password") {
+        input.type = "text";
+        eyeShow.classList.add("hidden");
+        eyeHide.classList.remove("hidden");
+      } else {
+        input.type = "password";
+        eyeShow.classList.remove("hidden");
+        eyeHide.classList.add("hidden");
+      }
+    }
+
+    function handleAdminLogin(event) {
+      event.preventDefault();
+      const input = document.getElementById("adminPasscodeInput");
+      const errorMsg = document.getElementById("loginErrorMsg");
+      const formCard = document.getElementById("adminLoginForm");
+      const remember = document.getElementById("rememberSessionCheckbox").checked;
+
+      if (input.value.trim() === ADMIN_PASSCODE) {
+        errorMsg.classList.add("hidden");
+        input.value = "";
+        if (remember) {
+          localStorage.setItem(STORAGE_KEYS.AUTH_UNLOCKED, "true");
+        } else {
+          sessionStorage.setItem(STORAGE_KEYS.AUTH_UNLOCKED, "true");
+        }
+        unlockTerminalView(true);
+      } else {
+        errorMsg.classList.remove("hidden");
+        formCard.classList.remove("animate-shake");
+        void formCard.offsetWidth;
+        formCard.classList.add("animate-shake");
+        input.value = "";
+        input.focus();
+      }
+    }
+
+    function unlockTerminalView(notify) {
+      document.getElementById("adminLoginScreen").classList.add("hidden");
+      const appContainer = document.getElementById("terminalAppContainer");
+      appContainer.classList.remove("hidden");
+      appContainer.classList.add("flex");
+      if (notify) {
+        showToast("Admin access verified. Terminal unlocked.", "info");
+      }
+    }
+
+    function lockTerminal() {
+      localStorage.removeItem(STORAGE_KEYS.AUTH_UNLOCKED);
+      sessionStorage.removeItem(STORAGE_KEYS.AUTH_UNLOCKED);
+      const appContainer = document.getElementById("terminalAppContainer");
+      appContainer.classList.add("hidden");
+      appContainer.classList.remove("flex");
+      document.getElementById("adminLoginScreen").classList.remove("hidden");
+      document.getElementById("loginErrorMsg").classList.add("hidden");
+      const passInput = document.getElementById("adminPasscodeInput");
+      passInput.value = "";
+      passInput.type = "password";
+      document.getElementById("eyeIconShow").classList.remove("hidden");
+      document.getElementById("eyeIconHide").classList.add("hidden");
+      setTimeout(() => passInput.focus(), 100);
+    }
 
     // Settings Drawer Controls
     function toggleSettingsPanel() {
@@ -673,12 +823,11 @@
       setConnectionStatus("loading", "Syncing...");
 
       if (!activeUrl) {
-        // Fallback to Demo Mode immediately
+        // Fallback to local records when Script URL is not configured
         isDemoMode = true;
         consumers = JSON.parse(JSON.stringify(DEMO_CONSUMERS));
-        document.getElementById("dataModeBadge").textContent = "DEMO MODE";
-        document.getElementById("consumerCountBadge").textContent = `${consumers.length} demo accounts`;
-        setConnectionStatus("demo", "Demo Ready");
+        document.getElementById("consumerCountBadge").textContent = `${consumers.length} accounts`;
+        setConnectionStatus("demo", "Ready");
         renderConsumerDropdown(consumers);
         return;
       }
@@ -721,7 +870,6 @@
         });
 
         isDemoMode = false;
-        document.getElementById("dataModeBadge").textContent = "SHEETS LIVE";
         document.getElementById("consumerCountBadge").textContent = `${consumers.length} accounts`;
         setConnectionStatus("synced", "Synced");
         renderConsumerDropdown(consumers);
@@ -737,10 +885,10 @@
         showToast("Could not connect to Google Sheets. Check Script URL.", "error");
 
         // If no data loaded yet, load demo data so terminal remains usable
+        // If no data loaded yet, load local fallback records so terminal remains usable
         if (consumers.length === 0) {
           isDemoMode = true;
           consumers = JSON.parse(JSON.stringify(DEMO_CONSUMERS));
-          document.getElementById("dataModeBadge").textContent = "FALLBACK DEMO";
           document.getElementById("consumerCountBadge").textContent = `${consumers.length} accounts`;
           renderConsumerDropdown(consumers);
         }
@@ -959,7 +1107,7 @@
       postBtnText.textContent = "POSTING PAYMENT...";
 
       const activeUrl = getActiveScriptUrl();
-      let syncNote = "Saved locally (Demo Mode)";
+      let syncNote = "Saved locally";
 
       if (activeUrl) {
         setConnectionStatus("loading", "Posting...");

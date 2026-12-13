@@ -43,7 +43,6 @@
       -webkit-tap-highlight-color: transparent;
     }
 
-    /* Hide number input spinners */
     input[type="number"]::-webkit-inner-spin-button,
     input[type="number"]::-webkit-outer-spin-button {
       -webkit-appearance: none;
@@ -186,7 +185,6 @@
       <header class="bg-gradient-to-br from-water-800 via-water-700 to-water-600 text-white px-4 pt-4 pb-5 rounded-b-3xl shadow-md sticky top-0 z-30">
         <div class="flex items-center justify-between gap-2">
           <div class="flex items-center gap-2.5">
-            <!-- Water Droplet Icon -->
             <div class="w-10 h-10 rounded-2xl bg-white/15 backdrop-blur-sm border border-white/25 flex items-center justify-center shrink-0">
               <svg class="w-6 h-6 text-sky-200" fill="currentColor" viewBox="0 0 24 24">
                 <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/>
@@ -198,7 +196,6 @@
             </div>
           </div>
 
-          <!-- Status Pill & Settings Gear -->
           <div class="flex items-center gap-1.5">
             <button id="syncBtn" onclick="loadConsumers()" title="Refresh Consumer Data" class="flex items-center gap-1.5 bg-black/20 hover:bg-black/30 active:scale-95 transition px-2.5 py-1.5 rounded-full text-[11px] font-semibold border border-white/15">
               <span id="statusDot" class="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse"></span>
@@ -220,7 +217,7 @@
           </div>
         </div>
 
-        <!-- Active Cashier & Mode Bar -->
+        <!-- Active Cashier Bar -->
         <div class="mt-3 pt-2.5 border-t border-white/15 flex items-center justify-between text-[11px] text-sky-100">
           <span>Cashier: <strong id="activeCollectorLabel" class="text-white">Cashier 01</strong></span>
         </div>
@@ -257,7 +254,6 @@
             <span id="consumerCountBadge" class="text-[11px] font-medium text-slate-400">0 latest bills</span>
           </div>
 
-          <!-- Search Input -->
           <div class="relative">
             <svg class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35m0 0A7.5 7.5 0 104.5 4.5a7.5 7.5 0 0012.15 12.15z" />
@@ -267,7 +263,7 @@
               id="consumerSearch"
               oninput="handleSearchInput()"
               onfocus="showDropdown()"
-              placeholder="Search Name, Account Code, or Purok..."
+              placeholder="Search Name or Account No..."
               autocomplete="off"
               class="w-full pl-10 pr-9 py-3 text-sm font-medium bg-slate-50 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-water-500 focus:bg-white transition"
             />
@@ -278,7 +274,6 @@
 
           <!-- Filterable Dropdown List (Latest Bill Per Account Only) -->
           <div id="consumerDropdown" class="hidden mt-2 max-h-60 overflow-y-auto divide-y divide-slate-100 border border-slate-200 rounded-xl bg-white shadow-lg">
-            <!-- Populated dynamically via JS -->
           </div>
         </section>
 
@@ -291,7 +286,7 @@
                 <span id="summaryStatusBadge" class="text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-rose-100 text-rose-700">UNPAID</span>
               </div>
               <h2 id="summaryConsumerName" class="text-base font-extrabold text-slate-900 mt-1 leading-snug">Consumer Name</h2>
-              <p id="summaryAddress" class="text-xs text-slate-500">Purok / Address</p>
+              <p id="summaryAddress" class="text-xs text-slate-500">Bill ID</p>
             </div>
             <div class="text-right shrink-0">
               <span class="block text-[10px] uppercase font-semibold text-slate-400">Billing Period</span>
@@ -340,7 +335,6 @@
             </div>
           </div>
 
-          <!-- Amount Tendered Input -->
           <div>
             <label for="paymentAmountInput" class="block text-xs font-semibold text-slate-700 mb-1">Amount Tendered / Paid (₱)</label>
             <div class="relative">
@@ -358,7 +352,6 @@
             </div>
           </div>
 
-          <!-- Payment Date & Method -->
           <div class="grid grid-cols-2 gap-2.5">
             <div>
               <label for="paymentDateInput" class="block text-xs font-semibold text-slate-700 mb-1">Payment Date</label>
@@ -384,7 +377,6 @@
             </div>
           </div>
 
-          <!-- Optional OR / Reference Number -->
           <div>
             <label for="referenceNoInput" class="block text-xs font-semibold text-slate-700 mb-1">OR # / Transaction Reference <span class="text-slate-400 font-normal">(Optional)</span></label>
             <input
@@ -413,7 +405,6 @@
             </div>
           </div>
 
-          <!-- Primary Submit Action Button -->
           <button
             type="button"
             id="postPaymentBtn"
@@ -454,7 +445,6 @@
   <!-- Confirmation & 57mm Thermal Receipt Modal -->
   <div id="receiptModal" class="hidden fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-4">
     <div class="bg-white w-full max-w-[380px] rounded-3xl shadow-2xl overflow-hidden border border-slate-200 animate-[fadeIn_0.15s_ease-out]">
-      <!-- Modal Header -->
       <div class="bg-emerald-600 text-white px-5 py-4 text-center">
         <div class="w-11 h-11 rounded-full bg-white/20 mx-auto flex items-center justify-center mb-2">
           <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
@@ -538,7 +528,6 @@
         </div>
       </div>
 
-      <!-- Modal Action Buttons -->
       <div class="p-4 bg-white border-t border-slate-100 flex flex-col gap-2 no-print">
         <button onclick="window.print()" class="w-full py-3 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 active:scale-[0.99] transition">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
@@ -560,6 +549,21 @@
      * GOOGLE SHEETS DATABASE SOURCE & OUTPUT CONFIGURATION
      * Spreadsheet ID: 17bLDJJhG7no1I-Zse0z590joarOibyT09IPBukhwXmA
      * Target Tab: "Readings_Bills" (gid=1014879568)
+     * Exact Sheet Columns:
+     *   Col A (0): Bill_ID (blank header)
+     *   Col B (1): Billing_Month
+     *   Col C (2): Account_No
+     *   Col D (3): Full_Name
+     *   Col E (4): Reading_Date
+     *   Col F (5): Prev_Reading
+     *   Col G (6): Curr_Reading
+     *   Col H (7): Consumption
+     *   Col I (8): Current_Charge   -> Maps to "Current Bill"
+     *   Col J (9): Arrears          -> Maps to "Previous Arrears"
+     *   Col K (10): Amount_Due
+     *   Col L (11): Payment_Status
+     *   Col M (12): Amount_Paid
+     *   Col N (13): Balance_Due     -> Maps to "Total Balance Due"
      * ============================================================================
      */
     const SPREADSHEET_ID = "17bLDJJhG7no1I-Zse0z590joarOibyT09IPBukhwXmA";
@@ -792,7 +796,7 @@
       document.getElementById("toastBanner").classList.add("hidden");
     }
 
-    // Parse Google Visualization Table (handles both cols[].label and rows[0] headers)
+    // Parse Google Visualization Table with Exact Header Matching + Column Position Fallbacks
     function parseGvizTable(parsed) {
       if (!parsed || !parsed.table) return [];
       const rawCols = parsed.table.cols || [];
@@ -809,34 +813,36 @@
         startRow = 1;
       }
 
-      const findColIdx = (keywords) => headers.findIndex(h => keywords.some(k => h.includes(k)));
+      // Exact header match first, then substring fallback
+      const findColIdx = (exactNames, partialNames = []) => {
+        let idx = headers.findIndex(h => exactNames.includes(h));
+        if (idx === -1 && partialNames.length > 0) {
+          idx = headers.findIndex(h => partialNames.some(k => h.includes(k)));
+        }
+        return idx;
+      };
 
-      const idxCode = findColIdx(["account", "code", "acct", "meter", "id"]);
-      const idxName = findColIdx(["name", "consumer", "customer", "client"]);
-      const idxAddr = findColIdx(["purok", "address", "zone", "barangay", "sitio"]);
-      const idxPeriod = findColIdx(["period", "month", "billing", "cycle"]);
-      const idxDate = findColIdx(["reading_date", "bill_date", "due_date", "date"]);
-      const idxCurr = findColIdx([
-        "current_charge",
-        "current charge",
-        "current",
-        "bill_amount",
-        "amount_due",
-        "bill",
-        "charge"
-      ]);
-      const idxArr = findColIdx(["arrear", "prev_bal", "previous", "balance_prev"]);
-      const idxTotal = findColIdx([
-        "remaining_balance",
-        "balance_due",
-        "amount_paid",
-        "total",
-        "total_due",
-        "net_due",
-        "balance",
-        "payable"
-      ]);
-      const idxStatus = findColIdx(["status", "remark", "payment_status"]);
+      const idxBillId = 0; // Col A
+      const idxPeriod = findColIdx(["billing_month", "billing month", "period"], ["month", "period"]);
+      const idxCode   = findColIdx(["account_no", "account no", "account_id", "account"], ["account", "acct"]);
+      const idxName   = findColIdx(["full_name", "full name", "consumer_name", "name"], ["name", "consumer"]);
+      const idxDate   = findColIdx(["reading_date", "reading date", "bill_date", "date"], ["date"]);
+      const idxCurr   = findColIdx(["current_charge", "current charge", "current_bill"], ["current_charge", "charge"]);
+      const idxArr    = findColIdx(["arrears", "previous_arrears", "prev_balance"], ["arrear"]);
+      const idxAmtDue = findColIdx(["amount_due", "amount due", "total_due"], ["amount_due"]);
+      const idxStatus = findColIdx(["payment_status", "status"], ["status"]);
+      const idxBalDue = findColIdx(["balance_due", "balance due", "remaining_balance"], ["balance_due", "remaining_balance"]);
+
+      // Positional fallbacks matching your exact Readings_Bills sheet layout (Cols B..N)
+      const colPeriod = idxPeriod >= 0 ? idxPeriod : 1;   // Col B
+      const colCode   = idxCode   >= 0 ? idxCode   : 2;   // Col C
+      const colName   = idxName   >= 0 ? idxName   : 3;   // Col D
+      const colDate   = idxDate   >= 0 ? idxDate   : 4;   // Col E
+      const colCurr   = idxCurr   >= 0 ? idxCurr   : 8;   // Col I: Current_Charge
+      const colArr    = idxArr    >= 0 ? idxArr    : 9;   // Col J: Arrears
+      const colAmtDue = idxAmtDue >= 0 ? idxAmtDue : 10;  // Col K: Amount_Due
+      const colStatus = idxStatus >= 0 ? idxStatus : 11;  // Col L: Payment_Status
+      const colBalDue = idxBalDue >= 0 ? idxBalDue : 13;  // Col N: Balance_Due
 
       const records = [];
       for (let r = startRow; r < rawRows.length; r++) {
@@ -844,27 +850,33 @@
         const val = (i) => (i >= 0 && cells[i] && cells[i].v !== null && cells[i].v !== undefined) ? cells[i].v : "";
         const fmt = (i) => (i >= 0 && cells[i] && cells[i].f) ? cells[i].f : String(val(i));
 
-        const consumerName = String(val(idxName >= 0 ? idxName : 1) || "").trim();
+        const consumerName = String(val(colName) || "").trim();
         if (!consumerName) continue;
-        if (["consumer name", "consumer_name", "name", "customer"].includes(consumerName.toLowerCase())) continue;
+        if (["full_name", "full name", "consumer name", "consumer_name", "name"].includes(consumerName.toLowerCase())) continue;
 
-        const currentBill = parseMoney(val(idxCurr >= 0 ? idxCurr : 4));
-        const previousArrears = idxArr >= 0 ? parseMoney(val(idxArr)) : 0;
-        const rawTotalVal = val(idxTotal >= 0 ? idxTotal : (idxCurr >= 0 ? idxCurr : 4));
-        const totalDue = rawTotalVal !== "" ? parseMoney(rawTotalVal) : (currentBill + previousArrears);
+        const billId = String(val(idxBillId) || "").trim();
+        const currentBill = parseMoney(val(colCurr));
+        const previousArrears = parseMoney(val(colArr));
+        const rawBalVal = val(colBalDue);
+        const rawAmtDueVal = val(colAmtDue);
 
-        let status = String(val(idxStatus)).toUpperCase().trim();
+        const totalDue = rawBalVal !== ""
+          ? parseMoney(rawBalVal)
+          : (rawAmtDueVal !== "" ? parseMoney(rawAmtDueVal) : (currentBill + previousArrears));
+
+        let status = String(val(colStatus)).toUpperCase().trim();
         if (!status) {
           status = totalDue <= 0 ? "PAID" : (previousArrears > 0 ? "PARTIAL" : "UNPAID");
         }
 
         records.push({
           rowNumber: r + 1,
-          accountCode: String(val(idxCode >= 0 ? idxCode : 0) || `ACC-${r + 1}`).trim(),
+          billId,
+          accountCode: String(val(colCode) || `ACC-${r + 1}`).trim(),
           consumerName,
-          address: String(val(idxAddr >= 0 ? idxAddr : 2) || "—").trim(),
-          billingPeriod: String(fmt(idxPeriod >= 0 ? idxPeriod : 3) || "Current").trim(),
-          billDate: String(fmt(idxDate) || "—").trim(),
+          address: billId ? `Bill ID: ${billId}` : "—",
+          billingPeriod: String(fmt(colPeriod) || "Current").trim(),
+          billDate: String(fmt(colDate) || "—").trim(),
           currentBill,
           previousArrears,
           totalDue,
@@ -913,60 +925,61 @@
     // Map Flexible Row Keys from Apps Script doGet Response
     function normalizeAppsScriptRow(item, idx) {
       const accountCode = String(
-        item.accountCode ?? item.Account_ID ?? item.account_id ?? item.Account_No ?? item.account_no ?? item.Account ?? `ACC-${idx + 1}`
+        item.Account_No ?? item.accountCode ?? item.Account_ID ?? item.account_id ?? item.account_no ?? `ACC-${idx + 1}`
       ).trim();
 
       const consumerName = String(
-        item.consumerName ?? item.Consumer_Name ?? item.consumer_name ?? item.Name ?? item.name ?? "Unknown Consumer"
+        item.Full_Name ?? item.consumerName ?? item.Consumer_Name ?? item.consumer_name ?? item.Name ?? "Unknown Consumer"
       ).trim();
 
+      const billId = String(item.Bill_ID ?? item.billId ?? "").trim();
+
       const address = String(
-        item.address ?? item.Address ?? item.Purok ?? item.purok ?? item.Zone ?? "—"
+        item.address ?? item.Address ?? item.Purok ?? (billId ? `Bill ID: ${billId}` : "—")
       ).trim();
 
       const billingPeriod = String(
-        item.billingPeriod ?? item.Billing_Period ?? item.billing_period ?? item.Period ?? item.Month ?? "Current"
+        item.Billing_Month ?? item.billingPeriod ?? item.Billing_Period ?? item.Period ?? "Current"
       ).trim();
 
       const billDate = String(
-        item.billDate ?? item.Reading_Date ?? item.reading_date ?? item.Billing_Date ?? item.Bill_Date ?? item.Date ?? "—"
+        item.Reading_Date ?? item.billDate ?? item.reading_date ?? item.Billing_Date ?? item.Date ?? "—"
       ).trim();
 
       const currentBill = parseMoney(
+        item.Current_Charge ??
+        item.current_charge ??
+        item["Current Charge"] ??
         item.currentBill ??
         item.Current_Bill ??
-        item.current_charge ??
-        item.Current_Charge ??
-        item["Current Charge"] ??
-        item.Bill_Amount ??
-        item.Amount_Due ??
         0
       );
 
       const previousArrears = parseMoney(
-        item.previousArrears ?? item.Previous_Arrears ?? item.Arrears ?? item.Prev_Balance ?? 0
+        item.Arrears ?? item.arrears ?? item.previousArrears ?? item.Previous_Arrears ?? 0
       );
 
       const rawTotal =
-        item.totalDue ??
-        item.remaining_balance ??
-        item.Remaining_Balance ??
-        item.balance_due ??
         item.Balance_Due ??
-        item.Total_Due ??
-        item.Balance ??
-        item.balance;
+        item.balance_due ??
+        item.Remaining_Balance ??
+        item.remaining_balance ??
+        item.Amount_Due ??
+        item.amount_due ??
+        item.totalDue;
 
       const totalDue = rawTotal !== undefined && rawTotal !== ""
         ? parseMoney(rawTotal)
         : (currentBill + previousArrears);
 
       const status = String(
-        item.status ?? item.Status ?? (totalDue <= 0 ? "PAID" : (previousArrears > 0 ? "PARTIAL" : "UNPAID"))
+        item.Payment_Status ?? item.payment_status ?? item.status ?? item.Status ??
+        (totalDue <= 0 ? "PAID" : (previousArrears > 0 ? "PARTIAL" : "UNPAID"))
       ).toUpperCase().trim();
 
       return {
         rowNumber: Number(item._rowNumber || item.rowNumber || idx + 2),
+        billId,
         accountCode,
         consumerName,
         address,
@@ -1020,7 +1033,7 @@
           } else {
             setConnectionStatus("error", "0 Bills Found");
             renderConsumerDropdown([]);
-            showToast(`Connected to "${SHEET_NAME}", but 0 bill rows were matched. Ensure the tab has columns like Account, Name, and Amount/Total Due.`, "error");
+            showToast(`Connected to "${SHEET_NAME}", but 0 bill rows were matched.`, "error");
           }
           return;
         } catch (sheetErr) {
@@ -1118,7 +1131,7 @@
                 <span class="text-[10px] font-extrabold px-1.5 py-0.5 rounded-full ${badgeClass}">${escapeHtml(c.status)}</span>
               </div>
               <div class="text-xs font-bold text-slate-900 truncate mt-0.5">${escapeHtml(c.consumerName)}</div>
-              <div class="text-[11px] text-slate-500 truncate">${escapeHtml(c.address)} • ${escapeHtml(c.billDate)}</div>
+              <div class="text-[11px] text-slate-500 truncate">${escapeHtml(c.billingPeriod)} • ${escapeHtml(c.billDate)}</div>
             </div>
             <div class="text-right shrink-0">
               <span class="block text-[10px] text-slate-400">Latest Due</span>

@@ -558,10 +558,12 @@
     /**
      * ============================================================================
      * GOOGLE SHEETS DATABASE SOURCE & OUTPUT CONFIGURATION
-     * Spreadsheet ID: 17bLDJJhG7no1I-Zse0z590joarOibyT09IPBukhwXmA (gid=1014879568)
+     * Spreadsheet ID: 17bLDJJhG7no1I-Zse0z590joarOibyT09IPBukhwXmA
+     * Target Tab: "Readings_Bills" (gid=1014879568)
      * ============================================================================
      */
     const SPREADSHEET_ID = "17bLDJJhG7no1I-Zse0z590joarOibyT09IPBukhwXmA";
+    const SHEET_NAME = "Readings_Bills";
     const SHEET_GID = "1014879568";
     const SCRIPT_URL = "YOUR_GOOGLE_APPS_SCRIPT_WEB_APP_URL";
     const ADMIN_PASSCODE = "052140";
@@ -570,62 +572,21 @@
     const STORAGE_KEY_COLLECTOR = "dalcon_collector_name";
     const STORAGE_KEY_AUTH = "dalcon_admin_unlocked";
 
-    // Fallback Consumer Records
-    const DEMO_CONSUMERS = [
-      {
-        accountCode: "DW-1001",
-        consumerName: "Juan Dela Cruz",
-        address: "Purok 1, Poblacion",
-        billingPeriod: "Dec 2026",
-        billDate: "2026-12-05",
-        currentBill: 320.00,
-        previousArrears: 150.00,
-        totalDue: 470.00,
-        status: "PARTIAL"
-      },
-      {
-        accountCode: "DW-1002",
-        consumerName: "Maria Clara Santos",
-        address: "Purok 2, Riverside",
-        billingPeriod: "Dec 2026",
-        billDate: "2026-12-05",
-        currentBill: 250.00,
-        previousArrears: 0.00,
-        totalDue: 250.00,
-        status: "UNPAID"
-      },
-      {
-        accountCode: "DW-1003",
-        consumerName: "Pedro Penduko",
-        address: "Purok 3, San Isidro",
-        billingPeriod: "Dec 2026",
-        billDate: "2026-12-05",
-        currentBill: 485.50,
-        previousArrears: 310.00,
-        totalDue: 795.50,
-        status: "UNPAID"
-      },
-      {
-        accountCode: "DW-1004",
-        consumerName: "Elena Reyes-Gomez",
-        address: "Purok 4, Maharlika",
-        billingPeriod: "Dec 2026",
-        billDate: "2026-12-05",
-        currentBill: 180.00,
-        previousArrears: 0.00,
-        totalDue: 0.00,
-        status: "PAID"
-      }
-    ];
-
     // Application State
     let consumers = [];
     let selectedConsumer = null;
     let sessionPayments = [];
-    let isDemoMode = false;
     let isSubmitting = false;
 
-    // Currency Formatter
+    // Currency & Number Parsers
+    function parseMoney(val) {
+      if (typeof val === "number") return isNaN(val) ? 0 : val;
+      if (!val) return 0;
+      const cleaned = String(val).replace(/[₱,\s]/g, "");
+      const num = parseFloat(cleaned);
+      return isNaN(num) ? 0 : num;
+    }
+
     function formatPeso(amount) {
       const num = Number(amount) || 0;
       return "₱" + num.toLocaleString("en-PH", {
@@ -783,105 +744,175 @@
       document.getElementById("toastBanner").classList.add("hidden");
     }
 
-    // Fetch Consumer Index & Billing Data from Apps Script or Google Sheet Source
+    // Parse Google Visualization Table (handles both cols[].label and rows[0] headers)
+    function parseGvizTable(parsed) {
+      if (!parsed || !parsed.table) return [];
+      const rawCols = parsed.table.cols || [];
+      const rawRows = parsed.table.rows || [];
+      if (rawRows.length === 0) return [];
+
+      let headers = rawCols.map(c => (c.label || "").trim().toLowerCase());
+      let startRow = 0;
+
+      // If Google Sheets returned empty col labels, extract headers from the first non-empty row
+      const hasColLabels = headers.some(h => h.length > 0);
+      if (!hasColLabels && rawRows.length > 0) {
+        const firstCells = rawRows[0].c || [];
+        headers = firstCells.map(cell => (cell && cell.v !== null && cell.v !== undefined) ? String(cell.v).trim().toLowerCase() : "");
+        startRow = 1;
+      }
+
+      const findColIdx = (keywords) => headers.findIndex(h => keywords.some(k => h.includes(k)));
+
+      const idxCode = findColIdx(["account", "code", "acct", "meter", "id"]);
+      const idxName = findColIdx(["name", "consumer", "customer", "client"]);
+      const idxAddr = findColIdx(["purok", "address", "zone", "barangay", "sitio"]);
+      const idxPeriod = findColIdx(["period", "month", "billing", "cycle"]);
+      const idxDate = findColIdx(["date", "due_date", "reading_date"]);
+      const idxCurr = findColIdx(["current", "bill_amount", "amount_due", "bill", "charge"]);
+      const idxArr = findColIdx(["arrear", "prev_bal", "previous", "balance_prev"]);
+      const idxTotal = findColIdx(["total", "total_due", "net_due", "balance", "payable"]);
+      const idxStatus = findColIdx(["status", "remark", "payment_status"]);
+
+      const records = [];
+      for (let r = startRow; r < rawRows.length; r++) {
+        const cells = rawRows[r].c || [];
+        const val = (i) => (i >= 0 && cells[i] && cells[i].v !== null && cells[i].v !== undefined) ? cells[i].v : "";
+        const fmt = (i) => (i >= 0 && cells[i] && cells[i].f) ? cells[i].f : String(val(i));
+
+        const consumerName = String(val(idxName >= 0 ? idxName : 1) || "").trim();
+        if (!consumerName) continue;
+        if (["consumer name", "consumer_name", "name", "customer"].includes(consumerName.toLowerCase())) continue;
+
+        const currentBill = parseMoney(val(idxCurr >= 0 ? idxCurr : 4));
+        const previousArrears = idxArr >= 0 ? parseMoney(val(idxArr)) : 0;
+        const rawTotalVal = val(idxTotal >= 0 ? idxTotal : (idxCurr >= 0 ? idxCurr : 4));
+        const totalDue = rawTotalVal !== "" ? parseMoney(rawTotalVal) : (currentBill + previousArrears);
+
+        let status = String(val(idxStatus)).toUpperCase().trim();
+        if (!status) {
+          status = totalDue <= 0 ? "PAID" : (previousArrears > 0 ? "PARTIAL" : "UNPAID");
+        }
+
+        records.push({
+          rowNumber: r + 1,
+          accountCode: String(val(idxCode >= 0 ? idxCode : 0) || `ACC-${r + 1}`).trim(),
+          consumerName,
+          address: String(val(idxAddr >= 0 ? idxAddr : 2) || "—").trim(),
+          billingPeriod: String(fmt(idxPeriod >= 0 ? idxPeriod : 3) || "Current").trim(),
+          billDate: String(fmt(idxDate) || "—").trim(),
+          currentBill,
+          previousArrears,
+          totalDue,
+          status
+        });
+      }
+      return records;
+    }
+
+    // JSONP Fallback Loader for Google Sheets when fetch() is blocked by CORS
+    function fetchSheetViaJsonp(sheetName, gid) {
+      return new Promise((resolve, reject) => {
+        const callbackName = "gvizCb_" + Date.now() + "_" + Math.floor(Math.random() * 10000);
+        const script = document.createElement("script");
+        const timeout = setTimeout(() => {
+          cleanup();
+          reject(new Error("Google Sheets request timed out"));
+        }, 10000);
+
+        function cleanup() {
+          clearTimeout(timeout);
+          delete window[callbackName];
+          if (script.parentNode) script.parentNode.removeChild(script);
+        }
+
+        window[callbackName] = function (response) {
+          cleanup();
+          if (response && response.status === "error") {
+            reject(new Error((response.errors && response.errors[0] && response.errors[0].detailed_message) || "Sheet access error"));
+          } else {
+            resolve(response);
+          }
+        };
+
+        script.onerror = function () {
+          cleanup();
+          reject(new Error("Failed to load Google Sheet script"));
+        };
+
+        const targetParam = sheetName ? `sheet=${encodeURIComponent(sheetName)}` : `gid=${encodeURIComponent(gid)}`;
+        script.src = `https://docs.google.com/spreadsheets/d/${SPREADSHEET_ID}/gviz/tq?tqx=out:json;responseHandler:${callbackName}&${targetParam}`;
+        document.head.appendChild(script);
+      });
+    }
+
+    // Fetch Bills Directly from "Readings_Bills" Tab (or Apps Script if configured)
     async function loadConsumers() {
       const activeUrl = getActiveScriptUrl();
-      setConnectionStatus("loading", "Syncing...");
+      setConnectionStatus("loading", "Loading Bills...");
+      hideToast();
 
       if (!activeUrl) {
-        // Direct read from Google Spreadsheet (17bLDJJhG7no1I-Zse0z590joarOibyT09IPBukhwXmA) via GViz JSON
         try {
-          const gvizUrl = `https://docs.google.com/spreadsheets/d/${SPREADSHEET_ID}/gviz/tq?tqx=out:json&gid=${SHEET_GID}`;
-          const response = await fetch(gvizUrl);
-          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          let parsed = null;
+          const gvizUrl = `https://docs.google.com/spreadsheets/d/${SPREADSHEET_ID}/gviz/tq?tqx=out:json&sheet=${encodeURIComponent(SHEET_NAME)}&gid=${SHEET_GID}`;
 
-          const rawText = await response.text();
-          const jsonMatch = rawText.match(/google\.visualization\.Query\.setResponse\(([\s\S]*?)\);/);
-          if (!jsonMatch) throw new Error("Unable to parse spreadsheet response");
+          try {
+            const response = await fetch(gvizUrl);
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            const rawText = await response.text();
+            const jsonMatch = rawText.match(/google\.visualization\.Query\.setResponse\(([\s\S]*?)\);/);
+            if (!jsonMatch) throw new Error("Invalid GViz response format");
+            parsed = JSON.parse(jsonMatch[1]);
+          } catch (fetchErr) {
+            // Fallback to JSONP script tag if fetch() hits CORS
+            parsed = await fetchSheetViaJsonp(SHEET_NAME, SHEET_GID);
+          }
 
-          const parsed = JSON.parse(jsonMatch[1]);
-          const cols = (parsed.table.cols || []).map(c => (c.label || c.id || "").trim().toLowerCase());
-          const rows = parsed.table.rows || [];
+          if (parsed && parsed.status === "error") {
+            throw new Error((parsed.errors && parsed.errors[0] && parsed.errors[0].detailed_message) || "Sheet permission or tab error");
+          }
 
-          const findColIdx = (keywords) => cols.findIndex(col => keywords.some(k => col.includes(k)));
+          const sheetConsumers = parseGvizTable(parsed);
+          consumers = sheetConsumers;
+          document.getElementById("consumerCountBadge").textContent = `${consumers.length} bills`;
 
-          const idxCode = findColIdx(["account", "code", "acct", "id"]);
-          const idxName = findColIdx(["name", "consumer", "customer"]);
-          const idxAddr = findColIdx(["purok", "address", "zone", "barangay"]);
-          const idxPeriod = findColIdx(["period", "month", "billing"]);
-          const idxDate = findColIdx(["date", "due"]);
-          const idxCurr = findColIdx(["current", "bill", "amount"]);
-          const idxArr = findColIdx(["arrear", "prev", "balance_prev"]);
-          const idxTotal = findColIdx(["total", "due", "balance"]);
-          const idxStatus = findColIdx(["status", "remark"]);
-
-          const sheetConsumers = rows
-            .map((r, rIdx) => {
-              const cells = r.c || [];
-              const val = (i) => (i >= 0 && cells[i] && cells[i].v !== null && cells[i].v !== undefined) ? cells[i].v : "";
-              const fmt = (i) => (i >= 0 && cells[i] && cells[i].f) ? cells[i].f : String(val(i));
-
-              const currentBill = parseFloat(val(idxCurr >= 0 ? idxCurr : 4)) || 0;
-              const previousArrears = parseFloat(val(idxArr)) || 0;
-              const rawTotal = val(idxTotal >= 0 ? idxTotal : (idxCurr >= 0 ? idxCurr : 4));
-              const totalDue = rawTotal !== "" ? (parseFloat(rawTotal) || 0) : (currentBill + previousArrears);
-
-              let status = String(val(idxStatus)).toUpperCase().trim();
-              if (!status) {
-                status = totalDue <= 0 ? "PAID" : (previousArrears > 0 ? "PARTIAL" : "UNPAID");
-              }
-
-              return {
-                accountCode: String(val(idxCode >= 0 ? idxCode : 0) || `ACC-${rIdx + 1}`).trim(),
-                consumerName: String(val(idxName >= 0 ? idxName : 1) || "").trim(),
-                address: String(val(idxAddr >= 0 ? idxAddr : 2) || "—").trim(),
-                billingPeriod: String(fmt(idxPeriod >= 0 ? idxPeriod : 3) || "Current").trim(),
-                billDate: String(fmt(idxDate) || "—").trim(),
-                currentBill,
-                previousArrears,
-                totalDue,
-                status
-              };
-            })
-            .filter(c => c.consumerName && c.consumerName.toLowerCase() !== "consumer name" && c.consumerName.toLowerCase() !== "name");
-
-          if (sheetConsumers.length > 0) {
-            isDemoMode = false;
-            consumers = sheetConsumers;
-            document.getElementById("consumerCountBadge").textContent = `${consumers.length} accounts`;
-            setConnectionStatus("synced", "Sheet Live");
+          if (consumers.length > 0) {
+            setConnectionStatus("synced", "Readings_Bills");
             renderConsumerDropdown(consumers);
 
             if (selectedConsumer) {
               const refreshed = consumers.find(c => c.accountCode === selectedConsumer.accountCode);
               if (refreshed) selectConsumer(refreshed);
             }
-            return;
+          } else {
+            setConnectionStatus("error", "0 Bills Found");
+            renderConsumerDropdown([]);
+            showToast(`Connected to "${SHEET_NAME}", but 0 bill rows were matched. Ensure the tab has columns like Account, Name, and Amount/Total Due.`, "error");
           }
+          return;
         } catch (sheetErr) {
-          console.warn("Direct Google Sheet fetch note:", sheetErr);
+          console.error("Failed to fetch Readings_Bills:", sheetErr);
+          consumers = [];
+          document.getElementById("consumerCountBadge").textContent = "0 bills";
+          setConnectionStatus("error", "Sheet Blocked");
+          renderConsumerDropdown([]);
+          showToast(`Cannot read "${SHEET_NAME}": Set Google Sheet Share access to "Anyone with the link" (Viewer) or deploy Code.gs.`, "error");
+          return;
         }
-
-        // Fallback if sheet is private or empty
-        isDemoMode = true;
-        consumers = JSON.parse(JSON.stringify(DEMO_CONSUMERS));
-        document.getElementById("consumerCountBadge").textContent = `${consumers.length} accounts`;
-        setConnectionStatus("demo", "Ready");
-        renderConsumerDropdown(consumers);
-        return;
       }
 
+      // Fetch via Deployed Google Apps Script Web App
       try {
         const res = await fetch(activeUrl);
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
         const list = Array.isArray(data) ? data : (data.consumers || []);
 
-        isDemoMode = false;
         consumers = list.map((item, idx) => {
-          const currentBill = parseFloat(item.currentBill) || 0;
-          const previousArrears = parseFloat(item.previousArrears) || 0;
-          const totalDue = item.totalDue !== undefined ? parseFloat(item.totalDue) : (currentBill + previousArrears);
+          const currentBill = parseMoney(item.currentBill);
+          const previousArrears = parseMoney(item.previousArrears);
+          const totalDue = item.totalDue !== undefined ? parseMoney(item.totalDue) : (currentBill + previousArrears);
           const status = (item.status || (totalDue <= 0 ? "PAID" : (previousArrears > 0 ? "PARTIAL" : "UNPAID"))).toUpperCase();
 
           return {
@@ -897,7 +928,7 @@
           };
         });
 
-        document.getElementById("consumerCountBadge").textContent = `${consumers.length} accounts`;
+        document.getElementById("consumerCountBadge").textContent = `${consumers.length} bills`;
         setConnectionStatus("synced", "Synced");
         renderConsumerDropdown(consumers);
 
@@ -908,7 +939,63 @@
       } catch (err) {
         console.error("Failed to fetch from Apps Script:", err);
         setConnectionStatus("error", "Sync Error");
-        showToast("Could not sync with server. Check connection or refresh.", "error");
+        showToast("Could not sync with Apps Script: " + err.message, "error");
+      }
+    }
+
+    function parseCurrencyNum_(val) {
+      if (typeof val === "number") return val;
+      if (!val) return 0;
+      const cleaned = String(val).replace(/[₱,\s]/g, "");
+      return parseFloat(cleaned) || 0;
+    }
+
+    // Fetch Google Sheet via fetch() with automatic JSONP script-tag fallback for local/CORS environments
+    async function fetchGoogleSheetGviz_(sheetId, gid) {
+      const baseUrl = `https://docs.google.com/spreadsheets/d/${sheetId}/gviz/tq?gid=${gid}`;
+      try {
+        const res = await fetch(`${baseUrl}&tqx=out:json`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const rawText = await res.text();
+        if (rawText.includes("ServiceLogin") || rawText.includes("accounts.google.com")) {
+          throw new Error("Spreadsheet is private (requires sign-in).");
+        }
+        const jsonMatch = rawText.match(/google\.visualization\.Query\.setResponse\(([\s\S]*?)\);/);
+        if (!jsonMatch) throw new Error("Invalid GViz response format.");
+        return JSON.parse(jsonMatch[1]);
+      } catch (fetchErr) {
+        // Fallback to JSONP <script> injection (bypasses file:// or strict CORS preflight issues)
+        return new Promise((resolve, reject) => {
+          const cbName = "gvizCb_" + Date.now() + "_" + Math.floor(Math.random() * 10000);
+          const script = document.createElement("script");
+          const timer = setTimeout(() => {
+            cleanup();
+            reject(new Error("Google Sheet request timed out. Ensure the sheet is shared publicly (Viewer)."));
+          }, 8000);
+
+          function cleanup() {
+            clearTimeout(timer);
+            delete window[cbName];
+            if (script.parentNode) script.parentNode.removeChild(script);
+          }
+
+          window[cbName] = function (data) {
+            cleanup();
+            if (data && data.status === "error") {
+              reject(new Error((data.errors && data.errors[0] && data.errors[0].detailed_message) || "Google Sheet query error"));
+            } else {
+              resolve(data);
+            }
+          };
+
+          script.onerror = function () {
+            cleanup();
+            reject(new Error("Blocked or private Google Sheet."));
+          };
+
+          script.src = `${baseUrl}&tqx=out:json;responseHandler:${cbName}`;
+          document.head.appendChild(script);
+        });
       }
     }
 

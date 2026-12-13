@@ -591,27 +591,13 @@
      * ============================================================================
      * GOOGLE SHEETS DATABASE SOURCE & OUTPUT CONFIGURATION
      * Spreadsheet ID: 17bLDJJhG7no1I-Zse0z590joarOibyT09IPBukhwXmA
-     * Target Tab: "Readings_Bills" (gid=1014879568)
-     * Exact Sheet Columns:
-     *   Col A (0): Bill_ID (blank header)
-     *   Col B (1): Billing_Month
-     *   Col C (2): Account_No
-     *   Col D (3): Full_Name
-     *   Col E (4): Reading_Date
-     *   Col F (5): Prev_Reading
-     *   Col G (6): Curr_Reading
-     *   Col H (7): Consumption
-     *   Col I (8): Current_Charge   -> Maps to "Current Bill"
-     *   Col J (9): Arrears          -> Maps to "Previous Arrears"
-     *   Col K (10): Amount_Due
-     *   Col L (11): Payment_Status
-     *   Col M (12): Amount_Paid
-     *   Col N (13): Balance_Due     -> Maps to "Total Balance Due"
+     * Target Tab: "Readings_Bills" (gid=1014879568) with fallback to "BILLS"
      * ============================================================================
      */
     const SPREADSHEET_ID = "17bLDJJhG7no1I-Zse0z590joarOibyT09IPBukhwXmA";
     const SHEET_NAME = "Readings_Bills";
     const SHEET_GID = "1014879568";
+    const FALLBACK_SHEET_NAME = "BILLS";
     const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbyvaGbcb4XGstIqv4GQ_mpbFpLv8RhLG4xUTT5XIegwk2MIbDyKGRdcA7h2TCIgXlYK/exec";
     const ADMIN_PASSCODE = "052140";
 
@@ -627,11 +613,11 @@
 
     // Currency & Number Parsers
     function parseMoney(val) {
-      if (typeof val === "number") return isNaN(val) ? 0 : val;
-      if (!val) return 0;
+      if (typeof val === "number") return Number.isNaN(val) ? 0 : val;
+      if (val === null || val === undefined || val === "") return 0;
       const cleaned = String(val).replace(/[₱,\s]/g, "");
       const num = parseFloat(cleaned);
-      return isNaN(num) ? 0 : num;
+      return Number.isNaN(num) ? 0 : num;
     }
 
     function formatPeso(amount) {
@@ -640,6 +626,12 @@
         minimumFractionDigits: 2,
         maximumFractionDigits: 2
       });
+    }
+
+    function getLocalTodayIso() {
+      const now = new Date();
+      const offsetMs = now.getTimezoneOffset() * 60000;
+      return new Date(now.getTime() - offsetMs).toISOString().split("T")[0];
     }
 
     // Parse Reading / Bill Date to Timestamp for Latest-Bill Comparison
@@ -653,6 +645,15 @@
           Number(gvizDateMatch[1]),
           Number(gvizDateMatch[2]),
           Number(gvizDateMatch[3])
+        ).getTime();
+      }
+
+      const mmddyyyyMatch = str.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+      if (mmddyyyyMatch) {
+        return new Date(
+          Number(mmddyyyyMatch[3]),
+          Number(mmddyyyyMatch[1]) - 1,
+          Number(mmddyyyyMatch[2])
         ).getTime();
       }
 
@@ -845,7 +846,6 @@
         startRow = 1;
       }
 
-      // Exact header match first, then substring fallback
       const findColIdx = (exactNames, partialNames = []) => {
         let idx = headers.findIndex(h => exactNames.includes(h));
         if (idx === -1 && partialNames.length > 0) {
@@ -854,7 +854,7 @@
         return idx;
       };
 
-      const idxBillId = 0; // Col A
+      const idxBillId = findColIdx(["bill_id", "bill id", "bill_no", "bill no"], ["bill"]);
       const idxPeriod = findColIdx(["billing_month", "billing month", "period"], ["month", "period"]);
       const idxCode   = findColIdx(["account_no", "account no", "account_id", "account"], ["account", "acct"]);
       const idxName   = findColIdx(["full_name", "full name", "consumer_name", "name"], ["name", "consumer"]);
@@ -865,16 +865,16 @@
       const idxStatus = findColIdx(["payment_status", "status"], ["status"]);
       const idxBalDue = findColIdx(["balance_due", "balance due", "remaining_balance"], ["balance_due", "remaining_balance"]);
 
-      // Positional fallbacks matching your exact Readings_Bills sheet layout (Cols B..N)
-      const colPeriod = idxPeriod >= 0 ? idxPeriod : 1;   // Col B
-      const colCode   = idxCode   >= 0 ? idxCode   : 2;   // Col C
-      const colName   = idxName   >= 0 ? idxName   : 3;   // Col D
-      const colDate   = idxDate   >= 0 ? idxDate   : 4;   // Col E
-      const colCurr   = idxCurr   >= 0 ? idxCurr   : 8;   // Col I: Current_Charge
-      const colArr    = idxArr    >= 0 ? idxArr    : 9;   // Col J: Arrears
-      const colAmtDue = idxAmtDue >= 0 ? idxAmtDue : 10;  // Col K: Amount_Due
-      const colStatus = idxStatus >= 0 ? idxStatus : 11;  // Col L: Payment_Status
-      const colBalDue = idxBalDue >= 0 ? idxBalDue : 13;  // Col N: Balance_Due
+      const colBillId = idxBillId >= 0 ? idxBillId : 0;
+      const colPeriod = idxPeriod >= 0 ? idxPeriod : 1;
+      const colCode   = idxCode   >= 0 ? idxCode   : 2;
+      const colName   = idxName   >= 0 ? idxName   : 3;
+      const colDate   = idxDate   >= 0 ? idxDate   : 4;
+      const colCurr   = idxCurr   >= 0 ? idxCurr   : 8;
+      const colArr    = idxArr    >= 0 ? idxArr    : 9;
+      const colAmtDue = idxAmtDue >= 0 ? idxAmtDue : 10;
+      const colStatus = idxStatus >= 0 ? idxStatus : 11;
+      const colBalDue = idxBalDue >= 0 ? idxBalDue : 13;
 
       const records = [];
       for (let r = startRow; r < rawRows.length; r++) {
@@ -883,10 +883,10 @@
         const fmt = (i) => (i >= 0 && cells[i] && cells[i].f) ? cells[i].f : String(val(i));
 
         const consumerName = String(val(colName) || "").trim();
-        if (!consumerName) continue;
+        if (!consumerName || consumerName === "0") continue;
         if (["full_name", "full name", "consumer name", "consumer_name", "name"].includes(consumerName.toLowerCase())) continue;
 
-        const billId = String(val(idxBillId) || "").trim();
+        const billId = String(val(colBillId) || "").trim();
         const currentBill = parseMoney(val(colCurr));
         const previousArrears = parseMoney(val(colArr));
         const rawBalVal = val(colBalDue);
@@ -919,7 +919,7 @@
     }
 
     // JSONP Fallback Loader for Google Sheets when fetch() is blocked by CORS
-    function fetchSheetViaJsonp(sheetName, gid) {
+    function fetchSheetViaJsonp(sheetName, gid = "") {
       return new Promise((resolve, reject) => {
         const callbackName = "gvizCb_" + Date.now() + "_" + Math.floor(Math.random() * 10000);
         const script = document.createElement("script");
@@ -948,10 +948,30 @@
           reject(new Error("Failed to load Google Sheet script"));
         };
 
-        const targetParam = sheetName ? `sheet=${encodeURIComponent(sheetName)}` : `gid=${encodeURIComponent(gid)}`;
-        script.src = `https://docs.google.com/spreadsheets/d/${SPREADSHEET_ID}/gviz/tq?tqx=out:json;responseHandler:${callbackName}&${targetParam}`;
+        const queryParts = [`tqx=out:json;responseHandler:${callbackName}`];
+        if (sheetName) queryParts.push(`sheet=${encodeURIComponent(sheetName)}`);
+        if (gid) queryParts.push(`gid=${encodeURIComponent(gid)}`);
+        script.src = `https://docs.google.com/spreadsheets/d/${SPREADSHEET_ID}/gviz/tq?${queryParts.join("&")}`;
         document.head.appendChild(script);
       });
+    }
+
+    async function readSheetTab(sheetName, gid = "") {
+      const queryParts = ["tqx=out:json"];
+      if (sheetName) queryParts.push(`sheet=${encodeURIComponent(sheetName)}`);
+      if (gid) queryParts.push(`gid=${encodeURIComponent(gid)}`);
+      const gvizUrl = `https://docs.google.com/spreadsheets/d/${SPREADSHEET_ID}/gviz/tq?${queryParts.join("&")}`;
+
+      try {
+        const response = await fetch(gvizUrl);
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const rawText = await response.text();
+        const jsonMatch = rawText.match(/google\.visualization\.Query\.setResponse\(([\s\S]*?)\);/);
+        if (!jsonMatch) throw new Error("Invalid GViz response format");
+        return JSON.parse(jsonMatch[1]);
+      } catch (fetchErr) {
+        return await fetchSheetViaJsonp(sheetName, gid);
+      }
     }
 
     // Map Flexible Row Keys from Apps Script doGet Response
@@ -964,10 +984,10 @@
         item.Full_Name ?? item.consumerName ?? item.Consumer_Name ?? item.consumer_name ?? item.Name ?? "Unknown Consumer"
       ).trim();
 
-      const billId = String(item.Bill_ID ?? item.billId ?? "").trim();
+      const billId = String(item.Bill_ID ?? item.Bill_No ?? item.billId ?? "").trim();
 
       const address = String(
-        item.address ?? item.Address ?? item.Purok ?? (billId ? `Bill ID: ${billId}` : "—")
+        item.address ?? item.Address ?? item.Purok ?? item.Purok_Address ?? (billId ? `Bill ID: ${billId}` : "—")
       ).trim();
 
       const billingPeriod = String(
@@ -1042,7 +1062,7 @@
           const rawList = Array.isArray(data) ? data : (data.rows || data.consumers || []);
           const normalizedList = rawList
             .map((item, idx) => normalizeAppsScriptRow(item, idx))
-            .filter(item => item.consumerName && item.consumerName !== "Unknown Consumer");
+            .filter(item => item.consumerName && item.consumerName !== "Unknown Consumer" && item.consumerName !== "0");
 
           consumers = getLatestBillsPerAccount(normalizedList);
 
@@ -1060,32 +1080,36 @@
         }
       }
 
-      // Direct GViz Read Fallback from "Readings_Bills" Tab
+      // Direct GViz Read Fallback from "Readings_Bills" Tab (with "BILLS" tab fallback)
       try {
-        let parsed = null;
-        const gvizUrl = `https://docs.google.com/spreadsheets/d/${SPREADSHEET_ID}/gviz/tq?tqx=out:json&sheet=${encodeURIComponent(SHEET_NAME)}&gid=${SHEET_GID}`;
-
-        try {
-          const response = await fetch(gvizUrl);
-          if (!response.ok) throw new Error(`HTTP ${response.status}`);
-          const rawText = await response.text();
-          const jsonMatch = rawText.match(/google\.visualization\.Query\.setResponse\(([\s\S]*?)\);/);
-          if (!jsonMatch) throw new Error("Invalid GViz response format");
-          parsed = JSON.parse(jsonMatch[1]);
-        } catch (fetchErr) {
-          parsed = await fetchSheetViaJsonp(SHEET_NAME, SHEET_GID);
-        }
-
+        let parsed = await readSheetTab(SHEET_NAME, SHEET_GID);
         if (parsed && parsed.status === "error") {
           throw new Error((parsed.errors && parsed.errors[0] && parsed.errors[0].detailed_message) || "Sheet permission or tab error");
         }
 
-        const allSheetRows = parseGvizTable(parsed);
+        let allSheetRows = parseGvizTable(parsed);
+        let activeTabLabel = SHEET_NAME;
+
+        if (allSheetRows.length === 0 && FALLBACK_SHEET_NAME) {
+          try {
+            const fallbackParsed = await readSheetTab(FALLBACK_SHEET_NAME, "");
+            if (fallbackParsed && fallbackParsed.status !== "error") {
+              const fallbackRows = parseGvizTable(fallbackParsed);
+              if (fallbackRows.length > 0) {
+                allSheetRows = fallbackRows;
+                activeTabLabel = FALLBACK_SHEET_NAME;
+              }
+            }
+          } catch (_) {
+            // Ignore fallback tab error if primary tab simply had no valid rows
+          }
+        }
+
         consumers = getLatestBillsPerAccount(allSheetRows);
         document.getElementById("consumerCountBadge").textContent = `${consumers.length} latest bills`;
 
         if (consumers.length > 0) {
-          setConnectionStatus("synced", "Readings_Bills");
+          setConnectionStatus("synced", activeTabLabel);
           renderConsumerDropdown(consumers);
 
           if (selectedConsumer) {
@@ -1330,7 +1354,7 @@
       const changeDue = Math.max(0, Number((amountPaid - totalDue).toFixed(2)));
       const newStatus = remainingBalance <= 0.009 ? "PAID" : "PARTIAL";
 
-      const paymentDate = document.getElementById("paymentDateInput").value || new Date().toISOString().split("T")[0];
+      const paymentDate = document.getElementById("paymentDateInput").value || getLocalTodayIso();
       const paymentMethod = document.getElementById("paymentMethodInput").value || "Cash";
       const referenceNo = (document.getElementById("referenceNoInput").value || "").trim();
       const collector = localStorage.getItem(STORAGE_KEY_COLLECTOR) || "Cashier 01";
@@ -1488,9 +1512,8 @@
 
     // Initialize Application on Load
     window.addEventListener("DOMContentLoaded", function () {
-      const today = new Date().toISOString().split("T")[0];
       const dateInput = document.getElementById("paymentDateInput");
-      if (dateInput) dateInput.value = today;
+      if (dateInput) dateInput.value = getLocalTodayIso();
 
       const savedCollector = localStorage.getItem(STORAGE_KEY_COLLECTOR) || "Cashier 01";
       const collectorInput = document.getElementById("collectorInput");

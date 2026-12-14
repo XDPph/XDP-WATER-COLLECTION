@@ -578,8 +578,33 @@
             </div>
           </div>
 
-          <div class="border-t border-b border-dashed border-slate-400 my-1.5 py-1.5 space-y-0.5 text-[9.5px]">
+          <!-- Meter Reading & Charge Breakdown -->
+          <div class="border-t border-dashed border-slate-400 mt-1.5 pt-1.5 space-y-0.5 text-[9.5px]">
             <div class="flex justify-between">
+              <span>Previous Reading:</span>
+              <span id="rcptPrevReading" class="font-bold">0</span>
+            </div>
+            <div class="flex justify-between">
+              <span>Current Reading:</span>
+              <span id="rcptCurrReading" class="font-bold">0</span>
+            </div>
+            <div class="flex justify-between">
+              <span>Consumption:</span>
+              <span id="rcptConsumption" class="font-bold">0 cu.m.</span>
+            </div>
+            <div class="flex justify-between">
+              <span>Current Charge:</span>
+              <span id="rcptCurrentCharge">₱0.00</span>
+            </div>
+            <div class="flex justify-between">
+              <span>Arrears:</span>
+              <span id="rcptArrears">₱0.00</span>
+            </div>
+          </div>
+
+          <!-- Totals & Payment Section -->
+          <div class="border-t border-b border-dashed border-slate-400 my-1.5 py-1.5 space-y-0.5 text-[9.5px]">
+            <div class="flex justify-between font-bold">
               <span>Total Due:</span>
               <span id="rcptTotalDue">₱0.00</span>
             </div>
@@ -642,9 +667,9 @@
   <!-- ===================================================================== -->
   <script>
     /**
-     * ========================================================================
-     * CONFIGURATION & CONSTANTS
-     * ========================================================================
+- ========================================================================
+- CONFIGURATION & CONSTANTS
+- ========================================================================
      */
     const CONFIG = {
       SPREADSHEET_ID: "17bLDJJhG7no1I-Zse0z590joarOibyT09IPBukhwXmA",
@@ -661,9 +686,9 @@
     };
 
     /**
-     * ========================================================================
-     * APPLICATION STATE
-     * ========================================================================
+- ========================================================================
+- APPLICATION STATE
+- ========================================================================
      */
     const state = {
       consumers: [],
@@ -674,14 +699,22 @@
     };
 
     /**
-     * ========================================================================
-     * UTILITY & FORMATTING HELPERS
-     * ========================================================================
+- ========================================================================
+- UTILITY & FORMATTING HELPERS
+- ========================================================================
      */
     function parseMoney(val) {
       if (typeof val === "number") return Number.isNaN(val) ? 0 : val;
       if (val === null || val === undefined || val === "") return 0;
       const cleaned = String(val).replace(/[₱,\s]/g, "");
+      const num = parseFloat(cleaned);
+      return Number.isNaN(num) ? 0 : num;
+    }
+
+    function parseReadingNumber(val) {
+      if (typeof val === "number") return Number.isNaN(val) ? 0 : val;
+      if (val === null || val === undefined || val === "") return 0;
+      const cleaned = String(val).replace(/[^\d.-]/g, "");
       const num = parseFloat(cleaned);
       return Number.isNaN(num) ? 0 : num;
     }
@@ -782,9 +815,9 @@
     }
 
     /**
-     * ========================================================================
-     * UI FEEDBACK & NAVIGATION HELPERS
-     * ========================================================================
+- ========================================================================
+- UI FEEDBACK & NAVIGATION HELPERS
+- ========================================================================
      */
     function setConnectionStatus(status, label) {
       const dot = document.getElementById("statusDot");
@@ -831,9 +864,9 @@
     }
 
     /**
-     * ========================================================================
-     * AUTHENTICATION & LOCK SCREEN CONTROLS
-     * ========================================================================
+- ========================================================================
+- AUTHENTICATION & LOCK SCREEN CONTROLS
+- ========================================================================
      */
     function checkAuthState() {
       localStorage.removeItem(CONFIG.STORAGE_KEY_AUTH);
@@ -904,9 +937,9 @@
     }
 
     /**
-     * ========================================================================
-     * SETTINGS PANEL CONTROLS
-     * ========================================================================
+- ========================================================================
+- SETTINGS PANEL CONTROLS
+- ========================================================================
      */
     function toggleSettingsPanel() {
       document.getElementById("settingsPanel").classList.toggle("hidden");
@@ -928,9 +961,9 @@
     }
 
     /**
-     * ========================================================================
-     * GOOGLE SHEETS & APPS SCRIPT DATA LAYER
-     * ========================================================================
+- ========================================================================
+- GOOGLE SHEETS & APPS SCRIPT DATA LAYER
+- ========================================================================
      */
     function parseGvizTable(parsed) {
       if (!parsed || !parsed.table) return [];
@@ -963,6 +996,9 @@
       const idxCode   = findColIdx(["account_no", "account no", "account_id", "account"], ["account", "acct"]);
       const idxName   = findColIdx(["full_name", "full name", "consumer_name", "name"], ["name", "consumer"]);
       const idxDate   = findColIdx(["reading_date", "reading date", "bill_date", "date"], ["date"]);
+      const idxPrev   = findColIdx(["prev_reading", "prev reading", "previous_reading", "previous reading"], ["prev"]);
+      const idxCurrR  = findColIdx(["curr_reading", "curr reading", "current_reading", "current reading"], ["curr_reading", "current_reading", "curr reading"]);
+      const idxCons   = findColIdx(["consumption", "usage", "cubic_meter"], ["consump", "usage"]);
       const idxCurr   = findColIdx(["current_charge", "current charge", "current_bill"], ["current_charge", "charge"]);
       const idxArr    = findColIdx(["arrears", "previous_arrears", "prev_balance"], ["arrear"]);
       const idxAmtDue = findColIdx(["amount_due", "amount due", "total_due"], ["amount_due"]);
@@ -974,6 +1010,9 @@
       const colCode   = idxCode   >= 0 ? idxCode   : 2;
       const colName   = idxName   >= 0 ? idxName   : 3;
       const colDate   = idxDate   >= 0 ? idxDate   : 4;
+      const colPrev   = idxPrev   >= 0 ? idxPrev   : 5;
+      const colCurrR  = idxCurrR  >= 0 ? idxCurrR  : 6;
+      const colCons   = idxCons   >= 0 ? idxCons   : 7;
       const colCurr   = idxCurr   >= 0 ? idxCurr   : 8;
       const colArr    = idxArr    >= 0 ? idxArr    : 9;
       const colAmtDue = idxAmtDue >= 0 ? idxAmtDue : 10;
@@ -993,6 +1032,13 @@
         }
 
         const billId = String(val(colBillId) || "").trim();
+        const prevReading = parseReadingNumber(val(colPrev));
+        const currReading = parseReadingNumber(val(colCurrR));
+        const rawConsVal = val(colCons);
+        const consumption = rawConsVal !== ""
+          ? parseReadingNumber(rawConsVal)
+          : Math.max(0, currReading - prevReading);
+
         const currentBill = parseMoney(val(colCurr));
         const previousArrears = parseMoney(val(colArr));
         const rawBalVal = val(colBalDue);
@@ -1015,6 +1061,9 @@
           address: billId ? `Bill ID: ${billId}` : "—",
           billingPeriod: String(fmt(colPeriod) || "Current").trim(),
           billDate: String(fmt(colDate) || "—").trim(),
+          prevReading,
+          currReading,
+          consumption,
           currentBill,
           previousArrears,
           totalDue,
@@ -1136,6 +1185,19 @@
         item.Reading_Date ?? item.billDate ?? item.reading_date ?? item.Billing_Date ?? item.Date ?? "—"
       ).trim();
 
+      const prevReading = parseReadingNumber(
+        item.Prev_Reading ?? item.prev_reading ?? item["Prev Reading"] ?? item.Previous_Reading ?? item.prevReading ?? 0
+      );
+
+      const currReading = parseReadingNumber(
+        item.Curr_Reading ?? item.curr_reading ?? item["Curr Reading"] ?? item.Current_Reading ?? item.currReading ?? 0
+      );
+
+      const rawCons = item.Consumption ?? item.consumption ?? item.Usage ?? item.usage;
+      const consumption = rawCons !== undefined && rawCons !== ""
+        ? parseReadingNumber(rawCons)
+        : Math.max(0, currReading - prevReading);
+
       const currentBill = parseMoney(
         item.Current_Charge ??
         item.current_charge ??
@@ -1175,6 +1237,9 @@
         address,
         billingPeriod,
         billDate,
+        prevReading,
+        currReading,
+        consumption,
         currentBill,
         previousArrears,
         totalDue,
@@ -1327,9 +1392,9 @@
     }
 
     /**
-     * ========================================================================
-     * CONSUMER SEARCH, SELECTION & ACCOUNT SUMMARY RENDERING
-     * ========================================================================
+- ========================================================================
+- CONSUMER SEARCH, SELECTION & ACCOUNT SUMMARY RENDERING
+- ========================================================================
      */
     function handleSearchInput() {
       const query = (document.getElementById("consumerSearch").value || "").trim().toLowerCase();
@@ -1442,9 +1507,9 @@
     }
 
     /**
-     * ========================================================================
-     * PAYMENT ENTRY, LIVE CALCULATION & PASSCODE GATE
-     * ========================================================================
+- ========================================================================
+- PAYMENT ENTRY, LIVE CALCULATION & PASSCODE GATE
+- ========================================================================
      */
     function fillExactBalance() {
       if (!state.selectedConsumer) {
@@ -1540,9 +1605,9 @@
     }
 
     /**
-     * ========================================================================
-     * PAYMENT SUBMISSION, RECEIPT MODAL & PAYMENT HISTORY (LATEST FIRST)
-     * ========================================================================
+- ========================================================================
+- PAYMENT SUBMISSION, RECEIPT MODAL & PAYMENT HISTORY (LATEST FIRST)
+- ========================================================================
      */
     async function submitPayment() {
       if (!state.selectedConsumer || state.isSubmitting) return;
@@ -1554,6 +1619,12 @@
       }
 
       const consumer = state.selectedConsumer;
+      const prevReading = Number(consumer.prevReading) || 0;
+      const currReading = Number(consumer.currReading) || 0;
+      const consumption = Number(consumer.consumption) || 0;
+      const currentCharge = Number(consumer.currentBill) || 0;
+      const arrears = Number(consumer.previousArrears) || 0;
+
       const totalDue = Number(consumer.totalDue) || 0;
       const appliedAmount = Math.min(amountPaid, totalDue);
       const remainingBalance = Math.max(0, Number((totalDue - appliedAmount).toFixed(2)));
@@ -1580,6 +1651,11 @@
         accountCode: consumer.accountCode,
         consumerName: consumer.consumerName,
         billingPeriod: consumer.billingPeriod,
+        prevReading,
+        currReading,
+        consumption,
+        currentCharge,
+        arrears,
         previousBalance: totalDue,
         totalDue,
         amountPaid: appliedAmount,
@@ -1654,6 +1730,13 @@
       document.getElementById("rcptAcct").textContent = rec.accountCode;
       document.getElementById("rcptName").textContent = rec.consumerName;
       document.getElementById("rcptPeriod").textContent = rec.billingPeriod;
+
+      document.getElementById("rcptPrevReading").textContent = rec.prevReading;
+      document.getElementById("rcptCurrReading").textContent = rec.currReading;
+      document.getElementById("rcptConsumption").textContent = `${rec.consumption} cu.m.`;
+      document.getElementById("rcptCurrentCharge").textContent = formatPeso(rec.currentCharge);
+      document.getElementById("rcptArrears").textContent = formatPeso(rec.arrears);
+
       document.getElementById("rcptTotalDue").textContent = formatPeso(rec.totalDue);
       document.getElementById("rcptAmountPaid").textContent = formatPeso(rec.tenderedAmount);
       document.getElementById("rcptChange").textContent = formatPeso(rec.changeDue);
@@ -1730,9 +1813,9 @@
     }
 
     /**
-     * ========================================================================
-     * GLOBAL EVENT LISTENERS & INITIALIZATION
-     * ========================================================================
+- ========================================================================
+- GLOBAL EVENT LISTENERS & INITIALIZATION
+- ========================================================================
      */
     document.addEventListener("click", function (e) {
       const searchEl = document.getElementById("consumerSearch");
